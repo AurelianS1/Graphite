@@ -114,6 +114,37 @@ const CAPS = PLAN.caps.map((g) => {
   return { ...g, el, words };
 });
 
+/* ------------------------------------------------------------------ hook (optional): a short line for the first seconds
+   PLAN.hook = { on: 0, off: 2.2, y: 0.53, lines: [['Text', 's'], ['word', 'r']] }: on the talking shot only, in a dark rounded
+   box for contrast, fully readable on the first frame (the thumbnail). y = the box's centre as a fraction of the height; on 9:16
+   it keeps clear of TikTok's top bar, right-hand buttons and bottom description (left 8%, right 14%). */
+const HOOK = (() => {
+  const hk = PLAN.hook;
+  if (!hk) return null;
+  const el = document.createElement('div');
+  const sz = VERT ? 0.042 * H : 0.07 * H;
+  el.style.cssText = `position:absolute;z-index:31;display:none;left:${VERT ? 0.08 * W : 0.2 * W}px;right:${VERT ? 0.14 * W : 0.2 * W}px;text-align:center;`;
+  el.innerHTML = `<div class="hkb" style="display:inline-block;background:rgba(8,8,8,0.74);border-radius:${(sz * 0.42).toFixed(0)}px;padding:${(sz * 0.28).toFixed(0)}px ${(sz * 0.5).toFixed(0)}px ${(sz * 0.36).toFixed(0)}px;box-shadow:0 10px 40px rgba(0,0,0,0.35)">` +
+    hk.lines.map(([w, st]) => {
+      const sty = st || 's', k = { s: 1, r: 1.38, w: 1.25, R: 1.3 }[sty];
+      return `<div class="cl ${sty}" style="font-size:${(sz * k).toFixed(1)}px;line-height:1.08;${sty === 'r' || sty === 'w' ? 'margin-top:-0.08em;' : ''}">${w}</div>`;
+    }).join('') + '</div>';
+  capsEl.appendChild(el);
+  el.style.top = '0px';
+  return { ...hk, el, box: el.firstChild };
+})();
+function renderHook(t, onCard) {
+  if (!HOOK) return;
+  const on = !onCard && t >= HOOK.on && t < HOOK.off;
+  HOOK.el.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  const yc = (HOOK.y || 0.53) * H;
+  HOOK.el.style.top = (yc - HOOK.el.offsetHeight / 2).toFixed(1) + 'px';
+  const a = t - HOOK.on, out = HOOK.off - t;
+  HOOK.box.style.transform = `scale(${(1 + 0.025 * clamp(a / (HOOK.off - HOOK.on))).toFixed(4)})`;   // readable on frame one, a slow push
+  HOOK.el.style.opacity = clamp(out / 0.12).toFixed(3);
+}
+
 function renderCaption(g, t) {
   g.words.forEach((w) => {
     const a = t - w.t;
@@ -504,6 +535,66 @@ function makeEyes() {
   return grp;
 }
 
+// -- studio microphone ("hear your name on the mic", "I sing for you"): chrome grille head, graphite body, sound rings
+function makeMic() {
+  const grp = new THREE.Group(), body = new THREE.Group();
+  const grille = canvasTex(512, 512, (g, cw, ch) => {
+    g.fillStyle = '#d6d6d6'; g.fillRect(0, 0, cw, ch);
+    g.strokeStyle = '#4a4a4a'; g.lineWidth = 5;
+    for (let i = 0; i <= cw; i += 22) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, ch); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(cw, i); g.stroke(); }
+  });
+  grille.tex.wrapS = grille.tex.wrapT = THREE.RepeatWrapping; grille.tex.repeat.set(3, 2);
+  const mesh = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: grille.tex, metalness: 0.9, roughness: 0.32 });
+  const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.62, 0.62, 12, 48), mesh);
+  head.position.y = 1.05; body.add(head);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.16, 64), M.chrome); band.position.y = 0.95; body.add(band);
+  const band2 = new THREE.Mesh(new THREE.CylinderGeometry(0.645, 0.645, 0.06, 64), M.satin); band2.position.y = 1.4; body.add(band2);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.36, 1.85, 64), M.graphite); shaft.position.y = -0.03; body.add(shaft);
+  const sw = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.42, 0.08, 3, 0.03), M.chrome); sw.position.set(0, 0.18, 0.47); sw.rotation.x = -0.065; body.add(sw);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.24, 48), M.chrome); tail.position.y = -1.07; body.add(tail);
+  body.position.y = -0.15;
+  grp.add(body);
+  const rings = [0, 1, 2].map(() => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.035, 12, 96), new THREE.MeshStandardMaterial({ color: 0x6a6a6a, roughness: 0.4, transparent: true, opacity: 0 }));
+    m.position.y = 0.9; grp.add(m); return m;
+  });
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.42, 1.6);
+    grp.scale.setScalar(Math.max(0.001, lerp(0.55, 1, e)));
+    grp.position.y = lerp(-0.5, 0, eOut(a / 0.45)) + 0.05 * Math.sin(a * 1.9);
+    body.rotation.z = -0.32 + 0.05 * Math.sin(a * 1.3);
+    body.rotation.x = 0.18; grp.rotation.y = -0.3 + 0.12 * Math.sin(a * 0.9);
+    rings.forEach((r, k) => {       // sound going out of the head, one ring after another
+      const p = ((a - 0.35 - k * 0.33) % 1.0 + 1.0) % 1.0, on = a > 0.35 + k * 0.33;
+      r.scale.setScalar(0.9 + 0.7 * p);
+      r.material.opacity = on ? 0.75 * (1 - p) : 0;
+      r.position.set(-0.9 * Math.sin(body.rotation.z), 0.9 * Math.cos(body.rotation.z) - 0.15, 0);
+    });
+  };
+  return grp;
+}
+
+// -- glossy heart that beats ("touch their soul")
+function makeHeart() {
+  const grp = new THREE.Group();
+  const s = new THREE.Shape();
+  s.moveTo(5, 5); s.bezierCurveTo(5, 5, 4, 0, 0, 0); s.bezierCurveTo(-6, 0, -6, 7, -6, 7); s.bezierCurveTo(-6, 11, -3, 15.4, 5, 19);
+  s.bezierCurveTo(12, 15.4, 16, 11, 16, 7); s.bezierCurveTo(16, 7, 16, 0, 10, 0); s.bezierCurveTo(7, 0, 5, 5, 5, 5);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 3.2, bevelEnabled: true, bevelThickness: 2.4, bevelSize: 2.2, bevelSegments: 12, curveSegments: 48 });
+  geo.center();
+  const heart = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0x8c8c8c, metalness: 0.35, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 }));
+  heart.scale.setScalar(0.1); heart.rotation.z = Math.PI;
+  const inner = new THREE.Group(); inner.add(heart); grp.add(inner);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.42, 1.8);
+    const b = (a - 0.45) % 0.9, beat = a > 0.45 ? 0.09 * Math.exp(-b / 0.07) + (b > 0.2 ? 0.06 * Math.exp(-(b - 0.2) / 0.07) : 0) : 0;   // lub-dub
+    inner.scale.setScalar(Math.max(0.001, lerp(0.5, 1, e) * (1 + beat)));
+    grp.position.y = lerp(-0.45, 0.05, eOut(a / 0.45)) + 0.05 * Math.sin(a * 1.7);
+    grp.rotation.y = -0.38 + 0.2 * Math.sin(a * 1.1); grp.rotation.x = 0.12; grp.rotation.z = 0.04 * Math.sin(a * 0.8);
+  };
+  return grp;
+}
+
 /* ------------------------------------------------------------------ build, then register the timeline */
 const OBJ = {};
 let ready = false;
@@ -518,6 +609,8 @@ async function build() {
   OBJ.clock = wrap(makeClock(PLAN.clockRing), 1.14);
   OBJ.card = wrap(makeCard(), 1.15);
   OBJ.eyes = wrap(makeEyes(), 1.1);
+  OBJ.mic = wrap(makeMic(), 1.05);
+  OBJ.heart = wrap(makeHeart(), 1.1);
   OBJ.free = wrap(makeTag(...(LB.free || ['FREE', 'NEW SKILL'])), 1.3);
   Object.values(OBJ).forEach((o) => { o.visible = false; scene.add(o); });
   renderer.compile(scene, camera);
@@ -531,6 +624,7 @@ function renderAt(t) {
     c.el.style.display = on ? 'block' : 'none';
     if (on) { active = c; c.push = renderCard(c, t); }
   });
+  renderHook(t, !!active);
   CAPS.forEach((g) => {
     const on = !active && t >= g.on && t < g.off;
     g.el.style.display = on ? 'block' : 'none';

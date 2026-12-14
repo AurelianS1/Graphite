@@ -28,7 +28,7 @@ rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
 OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
-           'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
+           'clock': [0.17], 'card': [0.15], 'eyes': [0.10], 'mic': [0.12], 'heart': [0.12]}
 
 
 def T(d): return np.arange(int(d * SR)) / SR
@@ -113,6 +113,10 @@ for c in cards:
         Np = 12
         for k in range(Np - 1):
             place(fx, paper(), a + 0.22 + 1.5 * ((k + 1) / Np) ** 0.75, -15 + rng.uniform(-2, 1), rng.uniform(-0.3, 0.3))
+    if o == 'heart':                                  # soft double thump on every beat
+        tt = a + 0.45
+        while tt < c['off'] - 0.1:
+            place(fx, pop(150, 110), tt, -16, 0); place(fx, pop(140, 100), tt + 0.2, -20, 0); tt += 0.9
     if o == 'phone':
         tt = a + 0.12
         while tt < a + 1.53:

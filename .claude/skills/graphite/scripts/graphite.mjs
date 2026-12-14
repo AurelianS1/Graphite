@@ -4,9 +4,9 @@
 //   node graphite.mjs doctor                      what's there and what's missing
 //   node graphite.mjs selftest                    a 6-second test video, both shapes, end to end (prints SELFTEST OK)
 //   node graphite.mjs new    <video dir>          copies the template page into <dir>/comp
-//   node graphite.mjs listen <video dir> --take <video>                  every word of the whole take, to pick the stretch
-//   node graphite.mjs prep   <video dir> --take <video> [--audio <file>] (--from <s> --to <s> | --keep a-b,c-d,...) [--face-x 0.5]
-//   node graphite.mjs words  <video dir> [--model small.en]               word times of the cut voice + a waveform sheet
+//   node graphite.mjs listen <video dir> --take <video> [--lang ro]      every word of the whole take, to pick the stretch
+//   node graphite.mjs prep   <video dir> --take <video> [--audio <file>] (--from <s> --to <s> | --keep a-b,c-d,...) [--face-x 0.5 | --face-x-at 0:0.5,4.2:0.38]
+//   node graphite.mjs words  <video dir> [--lang ro] [--model ...]       word times of the cut voice + a waveform sheet
 //   node graphite.mjs build  <video dir> [v|h|both]                       plan length into the page; comp_h for 16:9
 //   node graphite.mjs snap   <video dir> <v|h> <t1,t2,...>
 //   node graphite.mjs render <video dir> [v|h|both]
@@ -220,14 +220,20 @@ function prep(D) {
   const aj = R.length > 1 ? `;${R.map((_, i) => `[a${i}]`).join('')}concat=n=${R.length}:v=0:a=1[aout]` : ';[a0]anull[aout]';
   ff(['-i', audio, '-filter_complex', af + aj, '-map', '[aout]', '-ar', '48000', '-ac', '1', join(D, 'work', 'voice.wav')]);
   ff(['-i', join(D, 'work', 'voice.wav'), '-ar', '16000', join(D, 'work', 'voice16k.wav')]);
-  const vj = (tail) => R.map(([a, b], i) => `[0:v]fps=30,trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]`).join(';') +
+  // --face-x-at 0:0.5,4.2:0.38,... : a multi-camera take (an interview): the face's centre from each camera cut on (take seconds)
+  const fxAt = (opt('face-x-at') || '').split(',').map((s) => s.trim().split(':').map(Number)).filter((p) => p.length === 2 && p.every(Number.isFinite)).sort((p, q) => p[0] - q[0]);
+  // crop runs before setpts, so its t is still the take's own time
+  const fxExpr = () => fxAt.length ? fxAt.slice(1).reduceRight((e, [t0], i) => `if(lt(t,${t0}),${fxAt[i][1]},${e})`, `${fxAt[fxAt.length - 1][1]}`) : `${fx}`;
+  // 9:16: a full-height crop centred on the face (x as a fraction of the width), never a squeeze; cropped per range so a
+  // multi-camera take follows each camera's face
+  const crop9 = (a) => `crop='min(iw,ih*9/16)':ih:'max(0,min(iw-min(iw,ih*9/16),iw*(${fxExpr()})-min(iw,ih*9/16)/2))':0,`;
+  const vj = (pre, tail) => R.map(([a, b], i) => `[0:v]fps=30,trim=start=${a}:end=${b},${pre(a)}setpts=PTS-STARTPTS[v${i}]`).join(';') +
     (R.length > 1 ? `;${R.map((_, i) => `[v${i}]`).join('')}concat=n=${R.length}:v=1:a=0[vc]` : ';[v0]null[vc]') + `;[vc]${tail}[vout]`;
-  // 9:16: a full-height crop centred on the face (x as a fraction of the width), never a squeeze
-  const v9 = `crop='min(iw,ih*9/16)':ih:'max(0,min(iw-min(iw,ih*9/16),iw*${fx}-min(iw,ih*9/16)/2))':0,scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p`;
+  const v9 = 'scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p';
   const h16 = 'scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,setsar=1,format=yuv420p';
   const enc = ['-an', '-c:v', 'libx264', '-crf', '14', '-g', '15', '-r', '30'];
-  ff(['-i', take, '-filter_complex', vj(v9), '-map', '[vout]', ...enc, join(D, 'comp', 'assets', 'talk_v.mp4')]);
-  ff(['-i', take, '-filter_complex', vj(h16), '-map', '[vout]', ...enc, join(D, 'work', 'talk_h.mp4')]);
+  ff(['-i', take, '-filter_complex', vj(crop9, v9), '-map', '[vout]', ...enc, join(D, 'comp', 'assets', 'talk_v.mp4')]);
+  ff(['-i', take, '-filter_complex', vj(() => '', h16), '-map', '[vout]', ...enc, join(D, 'work', 'talk_h.mp4')]);
   console.log(`voice ${len.toFixed(2)} s from ${R.length} range(s); comp/assets/talk_v.mp4 (9:16, face at x=${fx}), work/talk_h.mp4 (16:9). Next: words.`);
 }
 function listen(D) {
@@ -235,7 +241,7 @@ function listen(D) {
   if (!take) { console.error('listen needs --take <video>'); process.exit(1); }
   mkdirSync(join(D, 'work'), { recursive: true });
   ff(['-i', take, '-vn', '-ac', '1', '-ar', '16000', join(D, 'work', 'take16k.wav')]);
-  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : [])]);
+  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]);
   // one frame of the take with a 0-1 ruler across it: read where the face's centre is -> prep --face-x
   const fr = join(D, 'work', 'take_frame.png');
   ff(['-ss', String(Math.max(0, duration(take) * 0.3).toFixed(2)), '-i', take, '-frames:v', '1', '-vf', 'scale=1280:-2', fr]);
@@ -350,7 +356,7 @@ else if (cmd === 'selftest') await selftest();
 else if (cmd === 'new') { needDir(D, cmd); newVideo(D); }
 else if (cmd === 'listen') { needDir(D, cmd); listen(D); }
 else if (cmd === 'prep') { needDir(D, cmd); prep(D); }
-else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : [])]); }
+else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]); }
 else if (cmd === 'build') { needDir(D, cmd); await build(D, rest[0]); }
 else if (cmd === 'snap') { needDir(D, cmd); hf(compDir(D, rest[0]), ['snapshot', '--at', rest[1], '--no-end', '-o', join(D, 'work', `snap_${rest[0]}`)]); }
 else if (cmd === 'render') { needDir(D, cmd); for (const f of fmts(rest[0])) hf(compDir(D, f), ['render', '-o', join(D, 'work', `picture_${f}.mp4`), '-q', 'delivery']); }

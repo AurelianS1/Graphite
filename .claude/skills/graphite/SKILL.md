@@ -43,10 +43,16 @@ code recomposes (grid 60% of the height, title above, subtitle below, captions a
 2. `listen "$V" --take <video>`: every word of the whole take in `work/take_words.txt` (+ `wave_take_words.png`). Read it to pick the
    stretch and to find the mistakes: restarts, repeated sentences, "um", long pauses. Keep the LAST clean take of each line.
    It also writes `work/take_frame.png`: one frame with a red 0.0-1.0 ruler across it. Read the face's centre off it for `--face-x`.
+   **Not English?** Add `--lang ro` (or de, fr, ...) to `listen` and `words`: it switches to the multilingual large-v3 model
+   (~3 GB once) and fixes Romanian cedilla letters (ş ţ → ș ț). Unsure words: check them on the waveform and in context before
+   they go on screen, and tell the user which ones you could not confirm.
 3. **Voice first.** `prep "$V" --take <video> [--audio <clean wav>] --from <s> --to <s> --face-x 0.5`, or with mistakes cut out:
    `--keep 12.40-18.92,20.10-31.45` (ranges of the take, joined in order). Writes `work/voice.wav` (48 kHz), `comp/assets/talk_v.mp4`
    (9:16 crop on the face; `--face-x` = the face's centre on the ruler, 0-1) and `work/talk_h.mp4`. Put every range edge in a
    silence: check it on `wave_take_words.png`. Every join is a hard jump cut on the face; that's the style.
+   **Multi-camera take** (a podcast or interview with its own camera cuts): keep its cuts, and give each camera's face instead of
+   one `--face-x`: `--face-x-at 0:0.50,4.2:0.39,16.66:0.52` (take seconds of each camera cut : face centre). Find the cuts with
+   ffmpeg's scene filter and read each face off a frame.
 4. `words "$V"`: word times of the cut voice in `work/words.txt` and `work/wave_words.png`. **Check every start on the sheet**: faster-whisper
    can run up to 0.3 s early around pauses. Put each word on the onset you see.
 5. **Plan** in `comp/assets/plan.js` (the first video's plan is there as the worked example; `examples/first-video/plan.js` keeps a copy).
@@ -60,6 +66,9 @@ code recomposes (grid 60% of the height, title above, subtitle below, captions a
      sans (money). One accent per group. Groups replace each other whole; never over a card.
    - `dur` (voice + ≥ 2 s on the closing line), `drops` (music dropouts on punch words, ~4-5 a 30 s; only matter with music),
      `clockRing` (age of the clock's ring), `labels` (the words on the price tags: `{ tag: ['$$$', 'PRICE'], free: ['FREE', 'NEW SKILL'] }`).
+   - `hook` (optional, for TikTok/Reels): `{ on: 0, off: 2.3, y: 0.51, lines: [['Three to six', 's'], ['words', 'r']] }`: a dark
+     rounded box on the talking shot, readable on frame one. Put `y` below the chin and above the captions; on 9:16 it keeps clear
+     of the top bar, the right-hand buttons and the bottom description. Keep caption groups under it to 2 lines.
    - Only the speaker's words on cards and captions, spelled as they said them. Real numbers only.
 6. `build "$V" both` (writes the length into both pages, makes `comp_h`, runs the renderer's check), then
    `snap "$V" v 0.8,3.9,...` and `snap "$V" h ...`: one frame in every card and caption group, in `work/snap_v/`, `work/snap_h/`.
@@ -74,7 +83,8 @@ Built procedurally in three.js with a studio environment map, then made grey (`g
 in a square layer 1.32x the grid. Each has an entrance (pop or short drop/slide up, 0.35-0.5 s) and keeps drifting.
 `tag` / `free` (swinging price tag, words from `labels`), `calendar` (tear-off pages, faster and faster), `phone` (view
 counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 11 pm to 7 am, then it rings and shakes on
-`clockRing`), `card` (metal card spins in), `eyes` (black icon, two glowing eyes, one blink). New object: write a
+`clockRing`), `card` (metal card spins in), `eyes` (black icon, two glowing eyes, one blink), `mic` (studio microphone, sound
+rings out of the head), `heart` (glossy heart, beats lub-dub with a soft thump). New object: write a
 `makeX()` that returns a Group with `userData.anim(age)`, add it in `build()` with a size, add its pop time to `OBJ_POP` in
 `scripts/mix.py`. Keep it greyscale, one object per card, inside the layer (nothing enters from outside it: it would be clipped).
 
@@ -97,6 +107,7 @@ counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 1
 - `scripts/mix.py` the mix: voice + optional music + every sound made in code from the plan
 - `scripts/words.py` word times + the waveform sheet
 - `template/comp/` the HyperFrames page: `index.html`, `assets/graphite.js` (runtime + 3D objects), `assets/plan.js` (the plan),
-  fonts (Plus Jakarta Sans, Kaushan Script, Caveat Brush: SIL Open Font License), vendor (three.js r186 MIT, GSAP)
+  fonts (Plus Jakarta Sans, Kaushan Script, Caveat Brush: SIL Open Font License; Latin + Latin Extended, so ă â î ș ț and other
+  European letters render), vendor (three.js r186 MIT, GSAP)
 - `examples/first-video/` the first video's plan and what it taught
 - `reference/style.md` the look, measured
