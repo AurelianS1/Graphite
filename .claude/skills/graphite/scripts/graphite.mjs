@@ -28,7 +28,7 @@ const HOME = homedir();
 const DATA = process.env.GRAPHITE_HOME || join(HOME, '.graphite');
 const VENV = join(DATA, 'venv');
 const HF_VERSION = '0.9.91';
-const PY_PACKAGES = ['numpy', 'soundfile', 'pillow', 'faster-whisper'];
+const PY_PACKAGES = ['numpy', 'soundfile', 'pillow', 'faster-whisper', 'av<16'];   // av 16+ dropped open(metadata_errors=) that faster-whisper 1.2 still passes
 const exe = (n) => n + (WIN ? '.exe' : '');
 
 // ------------------------------------------------------------------ finding tools
