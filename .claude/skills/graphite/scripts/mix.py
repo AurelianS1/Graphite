@@ -28,7 +28,8 @@ rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
 OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
-           'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
+           'clock': [0.17], 'card': [0.15], 'eyes': [0.10], 'pool': [0.2], 'poolIce': [0.2, 0.25, 0.32, 0.39, 0.46],
+           'house': [0.2, 0.32, 0.46], 'barrel': [0.2, 0.22, 0.30, 0.38, 0.46, 0.54]}
 
 
 def T(d): return np.arange(int(d * SR)) / SR
@@ -112,7 +113,7 @@ for c in cards:
     if o == 'calendar':
         Np = 12
         for k in range(Np - 1):
-            place(fx, paper(), a + 0.22 + 1.5 * ((k + 1) / Np) ** 0.75, -15 + rng.uniform(-2, 1), rng.uniform(-0.3, 0.3))
+            place(fx, paper(), a + 0.22 + float(PLAN.get('calendarSpan', 1.5)) * ((k + 1) / Np) ** 0.75, -15 + rng.uniform(-2, 1), rng.uniform(-0.3, 0.3))
     if o == 'phone':
         tt = a + 0.12
         while tt < a + 1.53:
@@ -122,6 +123,7 @@ for c in cards:
         while tt < ring - 0.05:
             place(fx, tick(), tt, -19); tt += max(0.045, 0.16 * max(0.0, 1 - (tt - a - 0.25) / max(0.3, ring - a - 0.35)) ** 1.5)
         place(fx, bell(1.1), ring, -9)
+if PLAN.get('hook'): burst(PLAN['hook']['on'] + 0.06, 3, 0.07, -16)   # the hook labels landing
 face_on = sorted({g['on'] for g in caps if not in_card(g['on']) and (g['on'] < 0.05 or in_card(g['on'] - 0.05))})
 for t in face_on: burst(t + 0.15, 3, 0.075, -17)
 for g in caps:

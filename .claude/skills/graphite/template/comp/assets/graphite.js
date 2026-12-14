@@ -11,8 +11,11 @@ const root = document.getElementById('root');
 const W = +root.dataset.width, H = +root.dataset.height, DUR = +root.dataset.duration;
 const VERT = H > W;
 // layout: measured on the reel (720x1280) as fractions, recomposed for 16:9
+// PLAN.safe: true lifts the card a little (title under the app's top bar, subtitle above the description area)
 const L = VERT
-  ? { G: 0.79 * W, cy: 0.50 * H, t1: 0.192 * H, t2: 0.237 * H, tS: 0.05 * H, sub: 0.79 * H, subS: 0.05 * H, subH: 0.085 * H, cap: 0.70 * H, capS: 0.056 * H }
+  ? (PLAN.safe
+    ? { G: 0.79 * W, cy: 0.47 * H, t1: 0.168 * H, t2: 0.213 * H, tS: 0.047 * H, sub: 0.752 * H, subS: 0.047 * H, subH: 0.08 * H, cap: 0.70 * H, capS: 0.054 * H }
+    : { G: 0.79 * W, cy: 0.50 * H, t1: 0.192 * H, t2: 0.237 * H, tS: 0.05 * H, sub: 0.79 * H, subS: 0.05 * H, subH: 0.085 * H, cap: 0.70 * H, capS: 0.056 * H })
   : { G: 0.6 * H, cy: 0.535 * H, t1: 0.07 * H, t2: 0.152 * H, tS: 0.072 * H, sub: 0.912 * H, subS: 0.066 * H, subH: 0.105 * H, cap: 0.80 * H, capS: 0.08 * H };
 const S = Math.round(L.G * 1.32);           // the 3D layer: a square over the grid
 
@@ -113,6 +116,29 @@ const CAPS = PLAN.caps.map((g) => {
   const words = g.lines.flat().map((w, i) => ({ el: spans[i], t: w[1], st: w[2] || 's' }));
   return { ...g, el, words };
 });
+
+/* the hook: 1-2 short lines on white labels over the chest in the first seconds (PLAN.hook = { on, off, lines: [[[word, style?]...]...], y?, x? })
+   style 'r' = red word. Kept inside the phone apps' safe area: x centre a little left of the middle (the right rail), y between chin and captions. */
+const hookEl = document.getElementById('hook');
+const HOOK = PLAN.hook && hookEl ? (() => {
+  const hk = PLAN.hook, fs = (VERT ? 0.042 : 0.06) * H;
+  hookEl.innerHTML = hk.lines.map((ln) => `<div class="hl"><span class="hp">${ln.map(([w, st]) => `<span class="${st === 'r' ? 'hr' : ''}">${w}</span>`).join(' ')}</span></div>`).join('');
+  hookEl.style.fontSize = fs.toFixed(1) + 'px';
+  hookEl.style.left = (((hk.x ?? (VERT ? 0.46 : 0.5)) * W) - W / 2).toFixed(1) + 'px';
+  hookEl.style.top = ((hk.y ?? (VERT ? 0.525 : 0.12)) * H).toFixed(1) + 'px';
+  return { ...hk, lines: [...hookEl.querySelectorAll('.hl')] };
+})() : null;
+function renderHook(t) {
+  if (!HOOK) return;
+  const on = t >= HOOK.on && t < HOOK.off;
+  hookEl.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  HOOK.lines.forEach((el, i) => {
+    const a = t - HOOK.on - i * 0.08, p = clamp(a / 0.22);
+    el.style.opacity = clamp(a / 0.06).toFixed(3);
+    el.style.transform = `scale(${(0.8 + 0.2 * eBack(p, 1.8)).toFixed(4)}) rotate(${i % 2 ? 1.2 : -1.2}deg)`;
+  });
+}
 
 function renderCaption(g, t) {
   g.words.forEach((w) => {
@@ -261,7 +287,9 @@ function makeCalendar() {
   const grp = new THREE.Group();
   const board = new THREE.Mesh(new RoundedBoxGeometry(2.6, 2.8, 0.16, 4, 0.07), M.graphite);
   board.position.set(0, -0.05, -0.14); grp.add(board);
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const LBc = (PLAN.labels && PLAN.labels.calendar) || {};
+  const months = LBc.months || ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const head = LBc.head || 'MONTH';
   const pages = [];
   const N = months.length;
   for (let k = 0; k < N; k++) {
@@ -269,7 +297,7 @@ function makeCalendar() {
       g.fillStyle = '#f3f3f3'; g.fillRect(0, 0, cw, ch);
       g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, cw, 92);
       g.fillStyle = '#d0d0d0'; g.font = F(700, 36); g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('MONTH ' + (k + 1), cw / 2, 50);
+      g.fillText(head + ' ' + (k + 1), cw / 2, 50);
       g.fillStyle = '#141414'; g.font = F(800, 150); g.fillText(months[k], cw / 2, 228);
       g.fillStyle = '#9a9a9a';
       for (let i = 0; i < 28; i++) { const x = 70 + (i % 7) * 62, y = 345 + Math.floor(i / 7) * 40; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
@@ -283,7 +311,8 @@ function makeCalendar() {
     const r = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.026, 12, 32), M.chrome);
     r.rotation.y = Math.PI / 2; r.position.set(-0.96 + i * 0.32, 1.16, 0.06); grp.add(r);
   }
-  const flipAt = (k) => 0.22 + 1.5 * Math.pow((k + 1) / N, 0.75);   // faster and faster, like months going by
+  const span = PLAN.calendarSpan || 1.5;   // seconds the tear-offs take (mix.py reads the same value)
+  const flipAt = (k) => 0.22 + span * Math.pow((k + 1) / N, 0.75);   // faster and faster, like months going by
   grp.userData.anim = (a) => {
     const e = eBack(a / 0.42, 1.3);
     grp.position.y = lerp(-0.7, 0.05, e);
@@ -504,6 +533,157 @@ function makeEyes() {
   return grp;
 }
 
+// -- shared: a translucent rounded ice cube
+const ICE = () => new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.12, transmission: 0.55, thickness: 0.4, ior: 1.31, clearcoat: 1, transparent: true, opacity: 0.92 });
+function iceCube(s) {
+  const m = new THREE.Mesh(new RoundedBoxGeometry(s, s * 0.92, s, 4, s * 0.16), ICE());
+  return m;
+}
+function tilesTex(px, nx, ny, bg, line) {
+  const ct = canvasTex(px, Math.round(px * ny / nx), (g, cw, ch) => {
+    g.fillStyle = bg; g.fillRect(0, 0, cw, ch);
+    g.strokeStyle = line; g.lineWidth = 3;
+    for (let i = 0; i <= nx; i++) { const x = i / nx * cw; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, ch); g.stroke(); }
+    for (let j = 0; j <= ny; j++) { const y = j / ny * ch; g.beginPath(); g.moveTo(0, y); g.lineTo(cw, y); g.stroke(); }
+  });
+  return ct.tex;
+}
+
+// -- swimming pool seen from above, water rippling, a chrome ladder; ice: cubes float in it ("piscină", "piscină cu gheață")
+function makePool(ice) {
+  const grp = new THREE.Group(), pool = new THREE.Group();
+  const PW = 3.2, PD = 2.0, PH = 0.6;
+  const hide = new THREE.MeshBasicMaterial({ visible: false });
+  const tileM = new THREE.MeshPhysicalMaterial({ map: tilesTex(512, 16, 10, '#e9e9e9', '#a9a9a9'), roughness: 0.35, clearcoat: 0.5, side: THREE.BackSide });
+  const inner = new THREE.Mesh(new THREE.BoxGeometry(PW, PH, PD), [tileM, tileM, hide, tileM, tileM, tileM]);
+  inner.position.y = -PH / 2; pool.add(inner);
+  const outer = new THREE.Mesh(new THREE.BoxGeometry(PW + 0.44, PH + 0.1, PD + 0.44), [M.grey, M.grey, hide, M.grey, M.grey, M.grey]);
+  outer.position.y = -PH / 2 - 0.05; pool.add(outer);
+  const cop = (w, d, x, z) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, 0.12, d, 3, 0.04), M.white); m.position.set(x, 0.02, z); pool.add(m); };
+  cop(PW + 0.5, 0.25, 0, PD / 2 + 0.11); cop(PW + 0.5, 0.25, 0, -PD / 2 - 0.11);
+  cop(0.25, PD + 0.0, PW / 2 + 0.11, 0); cop(0.25, PD + 0.0, -PW / 2 - 0.11, 0);
+  const wg = new THREE.PlaneGeometry(PW - 0.02, PD - 0.02, 48, 30); wg.rotateX(-Math.PI / 2);
+  const water = new THREE.Mesh(wg, new THREE.MeshPhysicalMaterial({ color: 0x7d7d7d, roughness: 0.03, metalness: 0.25, clearcoat: 1, transparent: true, opacity: 0.72 }));
+  water.position.y = -0.13; pool.add(water);
+  const base = wg.attributes.position.array.slice();
+  // ladder: two chrome rails curling over the far edge, two steps
+  [-0.2, 0.2].forEach((dx) => {
+    const c = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.0, -PD / 2 - 0.28), new THREE.Vector3(0, 0.42, -PD / 2 - 0.2), new THREE.Vector3(0, 0.5, -PD / 2 + 0.02),
+      new THREE.Vector3(0, 0.2, -PD / 2 + 0.14), new THREE.Vector3(0, -0.45, -PD / 2 + 0.16)]);
+    const r = new THREE.Mesh(new THREE.TubeGeometry(c, 40, 0.035, 12), M.chrome); r.position.x = 0.95 + dx; pool.add(r);
+  });
+  [-0.2, -0.4].forEach((y) => { const st = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.04, 0.12, 2, 0.015), M.chrome); st.position.set(0.95, y, -PD / 2 + 0.16); pool.add(st); });
+  const cubes = [];
+  if (ice) [[-0.9, 0.35], [-0.3, -0.25], [0.35, 0.45], [-1.15, -0.45], [0.2, -0.05], [0.85, 0.3], [-0.6, 0.6]].forEach(([x, z], k) => {
+    const c = iceCube(0.34 - (k % 3) * 0.04); c.position.set(x, -0.08, z); c.rotation.set(0.2 * k, 0.7 * k, 0.1 * k); pool.add(c); cubes.push(c);
+  });
+  pool.rotation.x = 0.62;
+  grp.add(pool);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.3);
+    grp.position.y = lerp(-0.8, -0.1, e);
+    grp.scale.setScalar(lerp(0.82, 1, e));
+    pool.rotation.y = -0.38 + 0.07 * Math.sin(a * 1.1);
+    const P = wg.attributes.position.array;
+    for (let i = 0; i < P.length; i += 3) {
+      const x = base[i], z = base[i + 2];
+      P[i + 1] = 0.022 * Math.sin(x * 3.1 + a * 3.2) + 0.016 * Math.sin(z * 4.3 - a * 2.6) + 0.01 * Math.sin((x + z) * 6 + a * 4);
+    }
+    wg.attributes.position.needsUpdate = true; wg.computeVertexNormals();
+    cubes.forEach((c, k) => {
+      const ak = a - 0.18 - k * 0.07, p = eBack(ak / 0.3, 2);
+      c.visible = ak > 0;
+      c.scale.setScalar(Math.max(0.001, p));
+      c.position.y = -0.06 + 0.025 * Math.sin(a * 2.4 + k * 1.7) + 0.5 * (1 - eOut(ak / 0.3));
+      c.rotation.y = 0.7 * k + 0.25 * a;
+    });
+  };
+  grp.userData.pops = ice ? cubes.map((_, k) => 0.18 + k * 0.07) : [];
+  return grp;
+}
+
+// -- a little house, door in front, a question mark over it ("nu știam unde e intrarea")
+function makeHouse() {
+  const grp = new THREE.Group(), h = new THREE.Group();
+  const body = new THREE.Mesh(new RoundedBoxGeometry(2.0, 1.45, 1.6, 4, 0.05), M.white); body.position.y = -0.4; h.add(body);
+  const tri = new THREE.Shape(); tri.moveTo(-1.2, 0); tri.lineTo(1.2, 0); tri.lineTo(0, 0.95); tri.closePath();
+  const rg = new THREE.ExtrudeGeometry(tri, { depth: 1.8, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
+  rg.translate(0, 0, -0.9);
+  const roof = new THREE.Mesh(rg, M.graphite); roof.position.y = 0.32; h.add(roof);
+  const ch = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.6, 0.26, 2, 0.03), M.satin); ch.position.set(-0.6, 0.85, -0.2); h.add(ch);
+  const door = new THREE.Group();
+  const dm = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.86, 0.06, 3, 0.02), M.dark); dm.position.x = 0.25; door.add(dm);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), M.chrome); knob.position.set(0.42, 0, 0.05); door.add(knob);
+  door.position.set(0.15, -0.69, 0.81); h.add(door);
+  [[-0.55, -0.25]].forEach(([x, y]) => {
+    const w = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.46, 0.05, 2, 0.02), M.grey); w.position.set(x, y, 0.81); h.add(w);
+    const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.03), M.white); bar1.position.set(x, y, 0.84); h.add(bar1);
+    const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.46, 0.03), M.white); bar2.position.set(x, y, 0.84); h.add(bar2);
+  });
+  const step = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.08, 0.3, 2, 0.02), M.satin); step.position.set(0.4, -1.1, 0.95); h.add(step);
+  grp.add(h);
+  const q = decal(1.0, 1.0, 400, (g, cw, chh) => {
+    g.fillStyle = '#1a1a1a'; g.font = F(800, 340); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', cw / 2, chh * 0.55);
+  }, true);
+  q.position.set(1.15, 1.3, 0.9); grp.add(q);
+  const q2 = q.clone(); q2.scale.setScalar(0.6); q2.position.set(-1.25, 1.05, 0.6); grp.add(q2);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.3);
+    grp.position.y = lerp(0.9, -0.05, e);
+    grp.scale.setScalar(lerp(0.85, 1, eOut(a / 0.3)));
+    h.rotation.y = -0.5 + 0.12 * Math.sin(a * 1.2); h.rotation.x = 0.16;
+    door.rotation.y = -0.5 * clamp((a - 0.5) / 0.35) * (1 - clamp((a - 1.1) / 0.3));
+    [[q, 0.32], [q2, 0.46]].forEach(([m, t0], k) => {
+      const p = eBack((a - t0) / 0.3, 2.2);
+      m.visible = a > t0; m.scale.setScalar(Math.max(0.001, p) * (k ? 0.6 : 1));
+      m.rotation.z = (k ? 0.25 : -0.18) + 0.12 * Math.sin(a * 3 + k);
+      m.position.y = (k ? 1.05 : 1.3) + 0.06 * Math.sin(a * 2.2 + k * 2);
+    });
+  };
+  grp.userData.pops = [0.32, 0.46];
+  return grp;
+}
+
+// -- a wooden barrel full of ice ("butoaie cu gheață")
+function makeBarrel() {
+  const grp = new THREE.Group(), b = new THREE.Group();
+  const R = (y) => 0.74 + 0.13 * Math.cos(Math.PI * y / 1.9);
+  const pts = []; for (let i = 0; i <= 24; i++) { const y = -0.85 + 1.7 * i / 24; pts.push(new THREE.Vector2(R(y), y)); }
+  const wood = canvasTex(1024, 256, (g, cw, chh) => {
+    for (let i = 0; i < 18; i++) {
+      const v = 120 + ((i * 53) % 40); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i * cw / 18, 0, cw / 18, chh);
+      g.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 0; k < 6; k++) g.fillRect(i * cw / 18 + 6 + k * 9, 0, 2, chh);
+      g.fillStyle = '#3a3a3a'; g.fillRect(i * cw / 18, 0, 3, chh);
+    }
+  }).tex;
+  const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.55, clearcoat: 0.4, side: THREE.DoubleSide }));
+  b.add(body);
+  [-0.68, -0.3, 0.3, 0.68].forEach((y) => { const t = new THREE.Mesh(new THREE.TorusGeometry(R(y) + 0.01, 0.035, 10, 64), M.graphite); t.rotation.x = Math.PI / 2; t.position.y = y; b.add(t); });
+  const water = new THREE.Mesh(new THREE.CircleGeometry(R(0.8) - 0.02, 48), new THREE.MeshPhysicalMaterial({ color: 0x9a9a9a, roughness: 0.05, metalness: 0.2, clearcoat: 1 }));
+  water.rotation.x = -Math.PI / 2; water.position.y = 0.72; b.add(water);
+  const cubes = [];
+  [[-0.3, 0.15], [0.2, -0.2], [0.25, 0.3], [-0.2, -0.3], [0.0, 0.05]].forEach(([x, z], k) => {
+    const c = iceCube(0.36); c.position.set(x, 0.82, z); c.rotation.set(0.5 * k + 0.3, 0.9 * k, 0.3 * k); b.add(c); cubes.push(c);
+  });
+  b.rotation.x = 0.42;
+  grp.add(b);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.42, 1.3);
+    grp.position.y = lerp(-0.9, -0.15, e);
+    grp.scale.setScalar(lerp(0.85, 1, e));
+    b.rotation.y = 0.6 * a + 0.2;
+    b.rotation.z = 0.05 * Math.sin(a * 1.4);
+    cubes.forEach((c, k) => {
+      const ak = a - 0.22 - k * 0.08, p = eBack(ak / 0.28, 2);
+      c.visible = ak > 0; c.scale.setScalar(Math.max(0.001, p));
+      c.position.y = 0.84 + 0.12 * (k % 2) + 0.6 * (1 - eOut(ak / 0.28));
+    });
+  };
+  grp.userData.pops = cubes.map((_, k) => 0.22 + k * 0.08);
+  return grp;
+}
+
 /* ------------------------------------------------------------------ build, then register the timeline */
 const OBJ = {};
 let ready = false;
@@ -519,6 +699,10 @@ async function build() {
   OBJ.card = wrap(makeCard(), 1.15);
   OBJ.eyes = wrap(makeEyes(), 1.1);
   OBJ.free = wrap(makeTag(...(LB.free || ['FREE', 'NEW SKILL'])), 1.3);
+  OBJ.pool = wrap(makePool(false), 1.0);
+  OBJ.poolIce = wrap(makePool(true), 1.0);
+  OBJ.house = wrap(makeHouse(), 1.0);
+  OBJ.barrel = wrap(makeBarrel(), 1.15);
   Object.values(OBJ).forEach((o) => { o.visible = false; scene.add(o); });
   renderer.compile(scene, camera);
   ready = true;
@@ -536,6 +720,7 @@ function renderAt(t) {
     g.el.style.display = on ? 'block' : 'none';
     if (on) renderCaption(g, t);
   });
+  renderHook(active ? -1 : t);
   if (!ready) return;
   Object.values(OBJ).forEach((o) => { o.visible = false; });
   if (active && active.obj && OBJ[active.obj]) {

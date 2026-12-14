@@ -39,6 +39,11 @@ html, body { overflow: hidden; background: #000; }
 .sub { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1; }
 .sub .tw { font-weight: 700; }
 .sub .hw { display: inline-block; font-family: 'Brush'; color: #5c5c5c; margin: 0 0.12em; letter-spacing: 0; }
+#hook { position: absolute; width: 100%; z-index: 40; display: none; text-align: center; pointer-events: none; }
+.hl { display: block; margin: 0.12em 0; transform-origin: 50% 50%; }
+.hp { display: inline-block; font-family: 'PJS'; font-weight: 800; color: #121212; letter-spacing: -0.03em; line-height: 1.12;
+     background: #fff; border-radius: 0.28em; padding: 0.1em 0.38em 0.14em; box-shadow: 0 0.12em 0.5em rgba(0,0,0,0.35); }
+.hp .hr { color: #ff2a24; }
 #glwrap { position: absolute; z-index: 20; display: none; pointer-events: none; }
 #gl { display: block; }
 </style>
@@ -49,6 +54,7 @@ html, body { overflow: hidden; background: #000; }
   <div id="cards"></div>
   <div id="glwrap"><canvas id="gl"></canvas></div>
   <div id="caps"></div>
+  <div id="hook"></div>
 </div>
 <script type="module" src="assets/graphite.js"></script>
 </body>
