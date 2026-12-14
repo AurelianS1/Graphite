@@ -78,6 +78,19 @@ counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 1
 `makeX()` that returns a Group with `userData.anim(age)`, add it in `build()` with a size, add its pop time to `OBJ_POP` in
 `scripts/mix.py`. Keep it greyscale, one object per card, inside the layer (nothing enters from outside it: it would be clipped).
 
+### Other languages, moving cameras, TikTok (learned on a Romanian podcast clip, 2026-12-14)
+
+- Not English: `words`/`listen` take `--model large-v3` (or `large-v3-turbo`) and `--lang ro` (or env `GRAPHITE_LANG=ro`);
+  `small.en` only knows English. The bundled fonts cover Latin Extended (ă â î ș ț). Check each join by transcribing
+  short clips of the take around the cut, so no half-word or restart is left in.
+- Multi-camera or a moving speaker: after `prep`, run `scripts/track.py` (face-following crop, smoothed per shot) instead of
+  one `--face-x`. Scene-detect the take's camera cuts first.
+- Close-ups where the face fills the frame: give those caption groups `y` (centre, fraction of height, e.g. 0.19-0.31, over
+  the cap/forehead) so no caption sits on the face. `PLAN.hook` puts a 3-6 word hook in a dark pill for the first ~2 s.
+- TikTok safe zone: `layout: { cy: 0.47, t1: 0.163, t2: 0.208, sub: 0.742 }` and `maxW: 0.74` keep card text off the
+  bottom caption area and the right-hand buttons. Per-card `labels`, `cal: { head, pages, flips }`, `tiles: 'music'`,
+  `open` (lock), `ring` (clock), `subSize`; new objects `suitcase`, `lock`, `vinyl`.
+
 ## Rules
 
 - Two worlds only: the talking shot and the grey card. Hard cuts. No B-roll, dissolves, flashes or zooms on the face.

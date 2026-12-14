@@ -28,7 +28,7 @@ rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
 OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
-           'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
+           'clock': [0.17], 'card': [0.15], 'eyes': [0.10], 'suitcase': [0.2], 'lock': [0.2], 'vinyl': [0.2]}
 
 
 def T(d): return np.arange(int(d * SR)) / SR
@@ -110,15 +110,23 @@ for c in cards:
         place(fx, pop(380 + 60 * k + rng.uniform(-30, 30), 700 + 100 * k + rng.uniform(-40, 60)), c['on'] + dt, -12, rng.uniform(-0.2, 0.2))
     o, a = c.get('obj'), c['on']
     if o == 'calendar':
-        Np = 12
-        for k in range(Np - 1):
-            place(fx, paper(), a + 0.22 + 1.5 * ((k + 1) / Np) ** 0.75, -15 + rng.uniform(-2, 1), rng.uniform(-0.3, 0.3))
+        cal = c.get('cal') or {}
+        if cal.get('flips'):                       # tear-offs on the plan's own flip times
+            for tf in cal['flips']:
+                place(fx, paper(), tf, -15 + rng.uniform(-2, 1), rng.uniform(-0.3, 0.3))
+        else:
+            Np = len(cal.get('pages') or range(12))
+            for k in range(Np - 1):
+                place(fx, paper(), a + 0.22 + 1.5 * ((k + 1) / Np) ** 0.75, -15 + rng.uniform(-2, 1), rng.uniform(-0.3, 0.3))
+    if o == 'lock':                                # the padlock clicks open
+        tl = float(c.get('open', a + 0.6))
+        place(fx, tick(), tl, -12, 0.1); place(fx, tick(), tl + 0.045, -15, -0.1)
     if o == 'phone':
         tt = a + 0.12
         while tt < a + 1.53:
             place(fx, tick(), tt, -24, 0.2); tt += 0.035 + 0.12 * ((tt - a - 0.12) / 1.41) ** 2
     if o == 'clock':
-        ring = a + float(PLAN.get('clockRing', 1.2)); tt = a + 0.25
+        ring = a + float(c.get('ring', PLAN.get('clockRing', 1.2))); tt = a + 0.25
         while tt < ring - 0.05:
             place(fx, tick(), tt, -19); tt += max(0.045, 0.16 * max(0.0, 1 - (tt - a - 0.25) / max(0.3, ring - a - 0.35)) ** 1.5)
         place(fx, bell(1.1), ring, -9)
