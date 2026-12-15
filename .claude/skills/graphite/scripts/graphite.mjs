@@ -209,7 +209,6 @@ function keepRanges() {
 }
 function prep(D) {
   const take = opt('take'), audio = opt('audio', take);
-  const fx = parseFloat(opt('face-x', '0.5'));
   const R = keepRanges().map(([a, b]) => [Math.round(a * 30) / 30, Math.round(b * 30) / 30]);   // on frame edges: picture = sound
   if (!take || !R.length) { console.error('prep needs --take <video> and --from <s> --to <s> (or --keep 1.2-5.8,7.0-12.4)'); process.exit(1); }
   mkdirSync(join(D, 'work'), { recursive: true }); mkdirSync(join(D, 'comp', 'assets'), { recursive: true });
@@ -220,22 +219,37 @@ function prep(D) {
   const aj = R.length > 1 ? `;${R.map((_, i) => `[a${i}]`).join('')}concat=n=${R.length}:v=0:a=1[aout]` : ';[a0]anull[aout]';
   ff(['-i', audio, '-filter_complex', af + aj, '-map', '[aout]', '-ar', '48000', '-ac', '1', join(D, 'work', 'voice.wav')]);
   ff(['-i', join(D, 'work', 'voice.wav'), '-ar', '16000', join(D, 'work', 'voice16k.wav')]);
-  const vj = (tail) => R.map(([a, b], i) => `[0:v]fps=30,trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]`).join(';') +
+  const vj = (tail, per = () => '') => R.map(([a, b], i) => `[0:v]fps=30,trim=start=${a}:end=${b},setpts=PTS-STARTPTS${per(i) ? ',' + per(i) : ''}[v${i}]`).join(';') +
     (R.length > 1 ? `;${R.map((_, i) => `[v${i}]`).join('')}concat=n=${R.length}:v=1:a=0[vc]` : ';[v0]null[vc]') + `;[vc]${tail}[vout]`;
-  // 9:16: a full-height crop centred on the face (x as a fraction of the width), never a squeeze
-  const v9 = `crop='min(iw,ih*9/16)':ih:'max(0,min(iw-min(iw,ih*9/16),iw*${fx}-min(iw,ih*9/16)/2))':0,scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p`;
+  // 9:16: a full-height crop centred on the face (x as a fraction of the width), never a squeeze.
+  // --face-x 0.5 for every range, or one value per range (comma-separated, in --keep order), and a range whose face moves
+  // (a close-up) can take keyframes in take seconds, 't:x;t:x;...': the crop then pans linearly between them.
+  const fxs = String(opt('face-x', '0.5')).split(',').map((v) => v.trim());
+  const fxExpr = (i) => {
+    const spec = fxs[Math.min(i, fxs.length - 1)];
+    if (!spec.includes(':')) return String(parseFloat(spec));
+    const k = spec.split(';').map((p) => p.split(':').map(Number)).map(([t, x]) => [t - R[i][0], x]).sort((a, b) => a[0] - b[0]);
+    let e = String(k[k.length - 1][1]);
+    for (let j = k.length - 2; j >= 0; j--) {
+      const [t0, x0] = k[j], [t1, x1] = k[j + 1];
+      e = `if(lt(t,${t1.toFixed(3)}),${x0}+(${(x1 - x0).toFixed(4)})*max(0,t-${t0.toFixed(3)})/${(t1 - t0).toFixed(3)},${e})`;
+    }
+    return e;
+  };
+  const v9c = (i) => `crop='min(iw,ih*9/16)':ih:'max(0,min(iw-min(iw,ih*9/16),iw*(${fxExpr(i)})-min(iw,ih*9/16)/2))':0`;
+  const v9 = 'scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p';
   const h16 = 'scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,setsar=1,format=yuv420p';
   const enc = ['-an', '-c:v', 'libx264', '-crf', '14', '-g', '15', '-r', '30'];
-  ff(['-i', take, '-filter_complex', vj(v9), '-map', '[vout]', ...enc, join(D, 'comp', 'assets', 'talk_v.mp4')]);
+  ff(['-i', take, '-filter_complex', vj(v9, v9c), '-map', '[vout]', ...enc, join(D, 'comp', 'assets', 'talk_v.mp4')]);
   ff(['-i', take, '-filter_complex', vj(h16), '-map', '[vout]', ...enc, join(D, 'work', 'talk_h.mp4')]);
-  console.log(`voice ${len.toFixed(2)} s from ${R.length} range(s); comp/assets/talk_v.mp4 (9:16, face at x=${fx}), work/talk_h.mp4 (16:9). Next: words.`);
+  console.log(`voice ${len.toFixed(2)} s from ${R.length} range(s); comp/assets/talk_v.mp4 (9:16, face at x=${fxs.join(' | ')}), work/talk_h.mp4 (16:9). Next: words.`);
 }
 function listen(D) {
   const take = opt('take');
   if (!take) { console.error('listen needs --take <video>'); process.exit(1); }
   mkdirSync(join(D, 'work'), { recursive: true });
   ff(['-i', take, '-vn', '-ac', '1', '-ar', '16000', join(D, 'work', 'take16k.wav')]);
-  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : [])]);
+  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]);
   // one frame of the take with a 0-1 ruler across it: read where the face's centre is -> prep --face-x
   const fr = join(D, 'work', 'take_frame.png');
   ff(['-ss', String(Math.max(0, duration(take) * 0.3).toFixed(2)), '-i', take, '-frames:v', '1', '-vf', 'scale=1280:-2', fr]);
@@ -350,7 +364,7 @@ else if (cmd === 'selftest') await selftest();
 else if (cmd === 'new') { needDir(D, cmd); newVideo(D); }
 else if (cmd === 'listen') { needDir(D, cmd); listen(D); }
 else if (cmd === 'prep') { needDir(D, cmd); prep(D); }
-else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : [])]); }
+else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]); }
 else if (cmd === 'build') { needDir(D, cmd); await build(D, rest[0]); }
 else if (cmd === 'snap') { needDir(D, cmd); hf(compDir(D, rest[0]), ['snapshot', '--at', rest[1], '--no-end', '-o', join(D, 'work', `snap_${rest[0]}`)]); }
 else if (cmd === 'render') { needDir(D, cmd); for (const f of fmts(rest[0])) hf(compDir(D, f), ['render', '-o', join(D, 'work', `picture_${f}.mp4`), '-q', 'delivery']); }

@@ -14,6 +14,10 @@ const VERT = H > W;
 const L = VERT
   ? { G: 0.79 * W, cy: 0.50 * H, t1: 0.192 * H, t2: 0.237 * H, tS: 0.05 * H, sub: 0.79 * H, subS: 0.05 * H, subH: 0.085 * H, cap: 0.70 * H, capS: 0.056 * H }
   : { G: 0.6 * H, cy: 0.535 * H, t1: 0.07 * H, t2: 0.152 * H, tS: 0.072 * H, sub: 0.912 * H, subS: 0.066 * H, subH: 0.105 * H, cap: 0.80 * H, capS: 0.08 * H };
+// per-video overrides, as fractions: PLAN.layout = { v: { G: 0.72 (of W), cy, t1, t2, sub, cap (of H), capX: -0.04 (of W) }, h: {...} }
+// (e.g. to keep cards and captions inside TikTok's safe zone: no text in the top ~7%, the bottom ~19% or under the right-hand buttons)
+const LO = (PLAN.layout || {})[VERT ? 'v' : 'h'] || {};
+for (const [k, v] of Object.entries(LO)) L[k] = k === 'G' ? v * (VERT ? W : H) : (k === 'capX' || k === 'subX') ? v * W : v * H;
 const S = Math.round(L.G * 1.32);           // the 3D layer: a square over the grid
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -79,8 +83,8 @@ const CARDS = PLAN.cards.map((c, k) => {
   if (two) h += `<div class="tl" style="top:${(L.t2 - L.tS * 0.55).toFixed(1)}px;font-size:${L.tS.toFixed(1)}px">${wordsHTML(c.title2, 'tw')}</div>`;
   if (c.sub) {
     const hand = c.subStyle === 'hand';
-    const fs = hand ? L.subH : (c.subBig ? L.subS * 1.35 : L.subS);
-    h += `<div class="sub" style="top:${(L.sub - fs * 0.55).toFixed(1)}px;font-size:${fs.toFixed(1)}px">${wordsHTML(c.sub, hand ? 'hw' : 'tw')}</div>`;
+    const fs = (hand ? L.subH : (c.subBig ? L.subS * 1.35 : L.subS)) * (c.subScale || 1);   // subScale: shrink a long subtitle
+    h += `<div class="sub" style="top:${(L.sub - fs * 0.55).toFixed(1)}px;font-size:${fs.toFixed(1)}px${L.subX ? `;transform:translateX(${L.subX.toFixed(1)}px)` : ''}">${wordsHTML(c.sub, hand ? 'hw' : 'tw')}</div>`;
   }
   h += '</div>';
   el.innerHTML = h;
@@ -90,9 +94,11 @@ const CARDS = PLAN.cards.map((c, k) => {
   return { ...c, el, cin: el.querySelector('.cin'), streak: el.querySelector('.streak'), path: el.querySelector('.sw path'), words };
 });
 
+if (PLAN.capShadow === 'strong') document.getElementById('caps').classList.add('strong');   // light shirt behind the captions
 const CAPS = PLAN.caps.map((g) => {
   const el = document.createElement('div');
   el.className = 'cap';
+  el.setAttribute('data-layout-allow-overlap', '');   // the script word tucks under the sans line on purpose
   let h = '';
   g.lines.forEach((line, i) => {
     const dx = (g.dx && g.dx[i]) || 0;
@@ -106,13 +112,37 @@ const CAPS = PLAN.caps.map((g) => {
     h += '</div>';
   });
   el.innerHTML = h;
-  el.style.top = (L.cap - L.capS * 0.5 * g.lines.length).toFixed(1) + 'px';
+  el.style.top = ((g.y != null ? g.y * H : L.cap) - L.capS * 0.5 * g.lines.length).toFixed(1) + 'px';   // g.y: this group's centre (of H)
+  if (L.capX) el.style.transform = `translateX(${L.capX.toFixed(1)}px)`;
   el.style.fontSize = L.capS.toFixed(1) + 'px';
   capsEl.appendChild(el);
   const spans = el.querySelectorAll('.cw');
   const words = g.lines.flat().map((w, i) => ({ el: spans[i], t: w[1], st: w[2] || 's' }));
   return { ...g, el, words };
 });
+
+// the hook: one clear line (or two) over the first seconds of the talking shot,
+// PLAN.hook = { on, off, y (top of the box, of H), size? (of H), lines: [[[w, style?]...]...] } (style 'r' = red word).
+// A white rounded box with near-black text: readable on any frame from its first frame.
+const HOOK = PLAN.hook ? (() => {
+  const hk = PLAN.hook, el = document.createElement('div');
+  const fs = (hk.size || (VERT ? 0.042 : 0.06)) * H;
+  el.className = 'hook';
+  const lines = hk.lines || [hk.words];
+  el.innerHTML = `<span class="hb" style="font-size:${fs.toFixed(1)}px">${lines.map((ln) => ln.map(([w, st]) => `<span class="${st === 'r' ? 'hr' : ''}">${w}</span>`).join(' ')).join('<br>')}</span>`;
+  el.style.top = (hk.y * H).toFixed(1) + 'px';
+  if (L.capX) el.style.transform = `translateX(${L.capX.toFixed(1)}px)`;
+  capsEl.appendChild(el);
+  return { ...hk, el, box: el.querySelector('.hb') };
+})() : null;
+function renderHook(t) {
+  if (!HOOK) return;
+  const on = t >= HOOK.on && t < HOOK.off;
+  HOOK.el.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  const a = t - HOOK.on;
+  HOOK.box.style.transform = `scale(${(0.9 + 0.1 * eBack(a / 0.18, 1.4)).toFixed(4)})`;   // already readable on frame 1
+}
 
 function renderCaption(g, t) {
   g.words.forEach((w) => {
@@ -257,11 +287,10 @@ function makeTag(label, small) {
 }
 
 // -- flip calendar ("spending months")
-function makeCalendar() {
+function makeCalendar(months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], head = 'MONTH') {
   const grp = new THREE.Group();
   const board = new THREE.Mesh(new RoundedBoxGeometry(2.6, 2.8, 0.16, 4, 0.07), M.graphite);
   board.position.set(0, -0.05, -0.14); grp.add(board);
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const pages = [];
   const N = months.length;
   for (let k = 0; k < N; k++) {
@@ -269,7 +298,7 @@ function makeCalendar() {
       g.fillStyle = '#f3f3f3'; g.fillRect(0, 0, cw, ch);
       g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, cw, 92);
       g.fillStyle = '#d0d0d0'; g.font = F(700, 36); g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('MONTH ' + (k + 1), cw / 2, 50);
+      g.fillText(head + ' ' + (k + 1), cw / 2, 50);
       g.fillStyle = '#141414'; g.font = F(800, 150); g.fillText(months[k], cw / 2, 228);
       g.fillStyle = '#9a9a9a';
       for (let i = 0; i < 28; i++) { const x = 70 + (i % 7) * 62, y = 345 + Math.floor(i / 7) * 40; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
@@ -439,7 +468,7 @@ function makeClock(ringAge) {
 }
 
 // -- metal card ("your subscription")
-function makeCard() {
+function makeCard(plan = 'MONTHLY PLAN') {
   const grp = new THREE.Group();
   grp.add(new THREE.Mesh(new RoundedBoxGeometry(3.1, 1.95, 0.05, 4, 0.14), M.satin));
   const d = decal(3.04, 1.9, 900, (g, cw, ch) => {
@@ -453,7 +482,7 @@ function makeCard() {
     [26, 46, 66].forEach((r) => { g.beginPath(); g.arc(270, 258, r, -0.7, 0.7); g.stroke(); });
     g.fillStyle = '#ededed'; g.font = F(700, 64); g.textBaseline = 'middle';
     g.fillText('••••  ••••  4092', 80, 410);
-    g.fillStyle = '#a8a8a8'; g.font = F(700, 34); g.fillText('MONTHLY PLAN', 80, 500);
+    g.fillStyle = '#a8a8a8'; g.font = F(700, 34); g.fillText(plan, 80, 500);
     g.globalAlpha = 0.85; g.fillStyle = '#bdbdbd'; g.beginPath(); g.arc(cw - 175, ch - 90, 48, 0, 7); g.fill();
     g.fillStyle = '#6f6f6f'; g.beginPath(); g.arc(cw - 115, ch - 90, 48, 0, 7); g.fill(); g.globalAlpha = 1;
   });
@@ -504,6 +533,84 @@ function makeEyes() {
   return grp;
 }
 
+// -- an empty plate with a fork and a knife ("hunger"): drops in at a tilt, a crumb-free, polished nothing
+function makePlate() {
+  const grp = new THREE.Group(), body = new THREE.Group();
+  const prof = [[0, 0], [0.95, 0], [1.02, 0.03], [1.12, 0.12], [1.55, 0.2], [1.62, 0.24], [1.6, 0.27], [1.5, 0.25], [1.1, 0.17], [1.0, 0.09], [0, 0.07]]
+    .map(([x, y]) => new THREE.Vector2(x, y));
+  const plate = new THREE.Mesh(new THREE.LatheGeometry(prof, 128), M.white);
+  body.add(plate);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.57, 0.022, 12, 128), M.chrome);
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.26; body.add(rim);
+  const utensil = (side) => {
+    const u = new THREE.Group();
+    const handle = new THREE.Mesh(new RoundedBoxGeometry(0.2, 1.5, 0.07, 4, 0.03), M.chrome);
+    handle.position.y = -0.55; u.add(handle);
+    if (side < 0) {          // fork: a neck and four tines
+      const neck = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.42, 0.05, 3, 0.02), M.chrome); neck.position.y = 0.36; u.add(neck);
+      for (let i = 0; i < 4; i++) { const t2 = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.62, 0.045, 2, 0.02), M.chrome); t2.position.set(-0.11 + i * 0.073, 0.84, 0); u.add(t2); }
+    } else {                 // knife: a long rounded blade
+      const bl = new THREE.Shape(); bl.moveTo(-0.11, 0); bl.lineTo(0.11, 0); bl.lineTo(0.11, 1.05); bl.quadraticCurveTo(0.1, 1.32, -0.11, 1.38); bl.closePath();
+      const g = new THREE.ExtrudeGeometry(bl, { depth: 0.025, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 2 });
+      const m = new THREE.Mesh(g, M.chrome); m.position.set(0, 0.2, -0.012); u.add(m);
+    }
+    u.rotation.x = -Math.PI / 2; u.position.set(side * 1.95, 0.02, 0.15);
+    return u;
+  };
+  body.add(utensil(-1), utensil(1));
+  grp.add(body);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.2);
+    grp.position.y = lerp(0.55, -0.05, e);
+    grp.scale.setScalar(lerp(0.8, 0.98, eOut(a / 0.35)));
+    grp.rotation.x = 0.78 + 0.03 * Math.sin(a * 1.2);         // seen from above, a little tilted towards us
+    grp.rotation.y = 0.2 * Math.sin(a * 0.7) * 0.3;
+    grp.rotation.z = -0.12 + 0.04 * Math.sin(a * 0.9);
+    body.rotation.y = 0.15 * a;                               // the plate turns slowly: nothing on it
+  };
+  return grp;
+}
+
+// -- a puffy pillow ("the warm bed"): sinks in softly, breathes, three Z's drift up
+function makePillow() {
+  const grp = new THREE.Group();
+  // a sphere pushed out into a soft rectangle (a super-ellipse in x/y), fat in the middle, thin and pointed at the corners
+  const geo = new THREE.SphereGeometry(1, 96, 64);
+  const pos = geo.attributes.position, v = new THREE.Vector3();
+  const sp = (x, e) => Math.sign(x) * Math.pow(Math.abs(x), e);
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);                     // the sphere's poles are on y: lay it so its flat sides face z
+    const X = sp(v.x, 0.38), Y = sp(v.z, 0.38);
+    const puff = Math.pow(Math.max(0, (1 - X * X)) * Math.max(0, (1 - Y * Y)), 0.55);
+    const corner = Math.pow(Math.abs(X * Y), 3);
+    pos.setXYZ(i, X * (1.5 + 0.12 * corner), Y * (1.0 + 0.1 * corner), v.y * (0.06 + 0.62 * puff));
+  }
+  geo.computeVertexNormals();
+  const soft = new THREE.MeshPhysicalMaterial({ color: 0xd6d6d6, roughness: 0.4, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0xffffff, clearcoat: 0.35, clearcoatRoughness: 0.35 });
+  const pil = new THREE.Mesh(geo, soft);
+  grp.add(pil);
+  const zs = [0, 1, 2].map((k) => {
+    const d = decal(0.5, 0.5, 256, (g, cw) => { g.fillStyle = '#2a2a2a'; g.font = F(800, 220); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Z', cw / 2, cw / 2 + 10); }, true);
+    d.material.toneMapped = false; grp.add(d); return d;
+  });
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.1);
+    grp.position.y = lerp(0.5, -0.25, e);
+    grp.scale.set(lerp(0.85, 1, e) * (1 + 0.015 * Math.sin(a * 2.2)), lerp(0.85, 1, e) * (1 - 0.015 * Math.sin(a * 2.2)), 1);
+    grp.rotation.x = -0.62; grp.rotation.y = -0.28 + 0.06 * Math.sin(a * 0.8); grp.rotation.z = 0.1;   // lying down, seen from above
+    zs.forEach((z, k) => {
+      const q = (a - 0.35 - k * 0.32);
+      const p = q > 0 ? (q % 1.5) / 1.5 : 0;
+      z.visible = q > 0;
+      z.position.set(0.6 + 0.35 * k + 0.2 * Math.sin(p * 4), 0.2, 0.75 + 0.9 * p + 0.3 * k);   // rising off the pillow (local z = up once it lies down)
+      z.scale.setScalar((0.55 + 0.25 * k) * (0.6 + 0.4 * p));
+      z.material.opacity = clamp(p / 0.2) * (1 - clamp((p - 0.7) / 0.3));
+      z.quaternion.copy(camera.quaternion).premultiply(grp.quaternion.clone().invert());   // face the camera
+    });
+  };
+  return grp;
+}
+
 /* ------------------------------------------------------------------ build, then register the timeline */
 const OBJ = {};
 let ready = false;
@@ -512,11 +619,13 @@ async function build() {
   const wrap = (inner, k) => { const o = new THREE.Group(); o.add(inner); o.scale.setScalar(k); o.userData.anim = inner.userData.anim; o.userData.inner = inner; return o; };
   const LB = PLAN.labels || {};
   OBJ.tag = wrap(makeTag(...(LB.tag || ['$$$', 'PRICE'])), 1.3);
-  OBJ.calendar = wrap(makeCalendar(), 1.02);
+  OBJ.calendar = wrap(makeCalendar(...(LB.calendar || [])), 1.02);   // labels.calendar: [[12 month names], 'MONTH']
   OBJ.phone = wrap(makePhone(), 1.42);
   OBJ.tiles = wrap(makeTiles(), 1.18);
   OBJ.clock = wrap(makeClock(PLAN.clockRing), 1.14);
-  OBJ.card = wrap(makeCard(), 1.15);
+  OBJ.card = wrap(makeCard(LB.card), 1.15);                          // labels.card: the line under the number
+  OBJ.plate = wrap(makePlate(), 1.0);
+  OBJ.pillow = wrap(makePillow(), 1.22);
   OBJ.eyes = wrap(makeEyes(), 1.1);
   OBJ.free = wrap(makeTag(...(LB.free || ['FREE', 'NEW SKILL'])), 1.3);
   Object.values(OBJ).forEach((o) => { o.visible = false; scene.add(o); });
@@ -536,6 +645,7 @@ function renderAt(t) {
     g.el.style.display = on ? 'block' : 'none';
     if (on) renderCaption(g, t);
   });
+  renderHook(active ? -1 : t);
   if (!ready) return;
   Object.values(OBJ).forEach((o) => { o.visible = false; });
   if (active && active.obj && OBJ[active.obj]) {
