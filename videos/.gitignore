@@ -1,0 +1,7 @@
+# media stays local: source footage, renders, audio, snapshots, renderer cache
+*.mp4
+*.wav
+*.png
+*.jpg
+.hyperframes/
+node_modules/

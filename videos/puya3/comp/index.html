@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<title>Graphite</title>
+<script src="assets/vendor/gsap.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "./assets/vendor/three.module.js", "three/addons/": "./assets/vendor/jsm/" } }
+</script>
+<style>
+/* latin + latin-ext (Romanian ă ș ț Ș Ț): the template's fonts are latin-only subsets */
+@font-face { font-family: 'PJS'; src: url('assets/fonts/PlusJakartaSans-latin.woff2') format('woff2'); font-weight: 200 800; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'PJS'; src: url('assets/fonts/PlusJakartaSans-ext.woff2') format('woff2'); font-weight: 200 800; unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Kaushan'; src: url('assets/fonts/KaushanScript.woff2') format('woff2'); font-weight: 400; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Kaushan'; src: url('assets/fonts/KaushanScript-ext.woff2') format('woff2'); font-weight: 400; unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Brush'; src: url('assets/fonts/CaveatBrush.woff2') format('woff2'); font-weight: 400; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Brush'; src: url('assets/fonts/CaveatBrush-ext.woff2') format('woff2'); font-weight: 400; unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { overflow: hidden; background: #000; }
+#root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
+.talk { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+.cap { position: absolute; left: 0; right: 0; z-index: 30; display: none; text-align: center; }
+.cl { position: relative; white-space: nowrap; line-height: 1.02; }
+.cw { display: inline-block; white-space: nowrap; margin: 0 0.12em; will-change: transform, opacity, filter; }
+.s { font-family: 'PJS'; font-weight: 800; color: #fff; letter-spacing: -0.035em;
+     text-shadow: 0 2px 4px rgba(0,0,0,0.35), 0 6px 26px rgba(0,0,0,0.45); }
+.r { font-family: 'Kaushan'; color: #ff2a24; letter-spacing: 0;
+     text-shadow: 0 0 6px rgba(255,70,60,0.95), 0 0 22px rgba(255,20,20,0.85), 0 0 48px rgba(255,0,0,0.55), 0 4px 18px rgba(0,0,0,0.4); }
+.w { font-family: 'Kaushan'; color: #fff; letter-spacing: 0;
+     text-shadow: 0 0 6px rgba(255,255,255,0.9), 0 0 20px rgba(255,255,255,0.6), 0 4px 18px rgba(0,0,0,0.45); }
+.R { font-family: 'PJS'; font-weight: 800; color: #ff2a24; letter-spacing: -0.04em;
+     text-shadow: 0 0 8px rgba(255,90,80,0.95), 0 0 26px rgba(255,20,20,0.9), 0 0 60px rgba(255,0,0,0.6), 0 4px 18px rgba(0,0,0,0.4); }
+.card { position: absolute; inset: 0; z-index: 10; display: none; overflow: hidden; background: #dcdcdc; }
+.cin { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.cbg { position: absolute; inset: 0; background: radial-gradient(ellipse 80% 65% at 50% 46%, #e8e8e8 0%, #dedede 55%, #cdcdcd 100%); }
+.streak { position: absolute; left: -30%; top: -30%; width: 160%; height: 160%; filter: blur(16px); opacity: 0.9;
+     background: repeating-linear-gradient(118deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.55) 5%, rgba(255,255,255,0) 10%,
+       rgba(0,0,0,0.05) 15%, rgba(255,255,255,0) 21%, rgba(255,255,255,0.35) 25%, rgba(255,255,255,0) 31%); }
+.sw, .grid { position: absolute; left: 0; top: 0; }
+.tl { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1; }
+.tw { display: inline-block; font-family: 'PJS'; font-weight: 700; letter-spacing: -0.045em; margin: 0 0.11em; color: #4a4a4a; }
+.sub { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1; }
+.sub .tw { font-weight: 700; }
+.sub .hw { display: inline-block; font-family: 'Brush'; color: #5c5c5c; margin: 0 0.12em; letter-spacing: 0; }
+#hook { position: absolute; left: 0; right: 0; z-index: 40; display: none; text-align: center; }
+#hook .hl { white-space: nowrap; line-height: 1.04; }
+#hook .hs { display: inline-block; font-family: 'PJS'; font-weight: 800; color: #fff; letter-spacing: -0.03em; margin: 0 0.1em;
+     text-shadow: 0 0 2px rgba(0,0,0,0.9), 0 3px 8px rgba(0,0,0,0.75), 0 8px 30px rgba(0,0,0,0.6); }
+#hook .hr { display: inline-block; font-family: 'Kaushan'; color: #ff2a24; margin: -0.18em 0.1em 0;
+     text-shadow: 0 0 6px rgba(255,70,60,0.95), 0 0 22px rgba(255,20,20,0.85), 0 0 48px rgba(255,0,0,0.55), 0 3px 10px rgba(0,0,0,0.8); }
+#glwrap { position: absolute; z-index: 20; display: none; pointer-events: none; }
+#gl { display: block; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="23.4" data-width="1080" data-height="1920">
+  <video id="talk" class="clip talk" src="assets/talk_v.mp4" data-start="0" data-duration="21.333" data-track-index="1" muted playsinline></video>
+  <div id="cards"></div>
+  <div id="glwrap"><canvas id="gl"></canvas></div>
+  <div id="caps"></div>
+  <div id="hook"></div>
+</div>
+<script type="module" src="assets/graphite.js"></script>
+</body>
+</html>
