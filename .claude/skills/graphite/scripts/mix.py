@@ -28,7 +28,7 @@ rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
 OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
-           'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
+           'clock': [0.17], 'card': [0.15], 'eyes': [0.10], 'chess': [0.2], 'window': [0.2], 'house': [0.2, 0.42]}
 
 
 def T(d): return np.arange(int(d * SR)) / SR
@@ -122,6 +122,7 @@ for c in cards:
         while tt < ring - 0.05:
             place(fx, tick(), tt, -19); tt += max(0.045, 0.16 * max(0.0, 1 - (tt - a - 0.25) / max(0.3, ring - a - 0.35)) ** 1.5)
         place(fx, bell(1.1), ring, -9)
+if PLAN.get('hook'): burst(PLAN['hook']['on'] + 0.04, 3, 0.07, -15)   # the hook lands
 face_on = sorted({g['on'] for g in caps if not in_card(g['on']) and (g['on'] < 0.05 or in_card(g['on'] - 0.05))})
 for t in face_on: burst(t + 0.15, 3, 0.075, -17)
 for g in caps:

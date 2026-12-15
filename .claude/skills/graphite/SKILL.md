@@ -78,6 +78,17 @@ counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 1
 `makeX()` that returns a Group with `userData.anim(age)`, add it in `build()` with a size, add its pop time to `OBJ_POP` in
 `scripts/mix.py`. Keep it greyscale, one object per card, inside the layer (nothing enters from outside it: it would be clipped).
 
+### Other languages, several camera angles, a hook
+
+- Not English: `listen`/`words` with `--model large-v3 --lang ro` (any Whisper language code). The fonts carry Latin Extended
+  (ă â î ș ț and the rest). Put the words drawn on objects in the plan's `labels`: `tag`, `free`, `card`, `views`, `locale`,
+  `month`, `months`.
+- A take cut between cameras (a podcast): `prep --face 0:0.41,0.92:0.535,...` gives the face's centre per shot (take seconds:fraction).
+  Keep a shot you can't crop well (a wide shot with a logo) under a card.
+- `hook: { on: 0, off: 1.4, y: 0.6, lines: [[['Ți s-a urcat', 's']], [['vreodată', 's'], ['la cap?', 'r']]] }`: a short line on a
+  dark scrim, complete on the first frame, on the chest below the face, left of the platform buttons.
+- More objects: `chess` (a king), `window` (plastic taped over a window with no glass), `house` (with a chrome heart).
+
 ## Rules
 
 - Two worlds only: the talking shot and the grey card. Hard cuts. No B-roll, dissolves, flashes or zooms on the face.

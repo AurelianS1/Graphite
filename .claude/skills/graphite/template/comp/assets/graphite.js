@@ -15,6 +15,11 @@ const L = VERT
   ? { G: 0.79 * W, cy: 0.50 * H, t1: 0.192 * H, t2: 0.237 * H, tS: 0.05 * H, sub: 0.79 * H, subS: 0.05 * H, subH: 0.085 * H, cap: 0.70 * H, capS: 0.056 * H }
   : { G: 0.6 * H, cy: 0.535 * H, t1: 0.07 * H, t2: 0.152 * H, tS: 0.072 * H, sub: 0.912 * H, subS: 0.066 * H, subH: 0.105 * H, cap: 0.80 * H, capS: 0.08 * H };
 const S = Math.round(L.G * 1.32);           // the 3D layer: a square over the grid
+// words drawn on the objects: override any of them in PLAN.labels (e.g. a video in another language)
+const LB = Object.assign({ tag: ['$$$', 'PRICE'], free: ['FREE', 'NEW SKILL'], card: 'MONTHLY PLAN', views: 'views', locale: 'en-US',
+  month: 'MONTH', months: ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] }, PLAN.labels || {});
+// TikTok/Reels keep the right edge for their buttons: on 9:16 the captions and the hook sit a little left of centre
+const CAP_SHIFT = VERT ? 0.032 * W : 0;
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const eOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
@@ -107,12 +112,36 @@ const CAPS = PLAN.caps.map((g) => {
   });
   el.innerHTML = h;
   el.style.top = (L.cap - L.capS * 0.5 * g.lines.length).toFixed(1) + 'px';
+  el.style.right = (2 * CAP_SHIFT).toFixed(1) + 'px';
   el.style.fontSize = L.capS.toFixed(1) + 'px';
   capsEl.appendChild(el);
   const spans = el.querySelectorAll('.cw');
   const words = g.lines.flat().map((w, i) => ({ el: spans[i], t: w[1], st: w[2] || 's' }));
   return { ...g, el, words };
 });
+
+const HOOK = PLAN.hook ? (() => {
+  const hk = PLAN.hook, el = document.createElement('div');
+  el.className = 'hook';
+  const fs = (hk.size || (VERT ? 0.05 : 0.07)) * H;
+  el.innerHTML = '<div class="hin">' + hk.lines.map((line) => '<div class="hl">' + line.map(([w, st]) =>
+    `<span class="${st || 's'}" style="font-size:${(fs * ({ s: 1, r: 1.3, w: 1.2, R: 1.4 }[st || 's'])).toFixed(1)}px">${w}</span>`).join(' ') + '</div>').join('') + '</div>';
+  el.style.top = ((hk.y || (VERT ? 0.6 : 0.62)) * H).toFixed(1) + 'px';
+  el.style.right = (2 * CAP_SHIFT).toFixed(1) + 'px';
+  capsEl.appendChild(el);
+  return { ...hk, el, inner: el.firstChild };
+})() : null;
+
+function renderHook(t, cardOn) {
+  if (!HOOK) return;
+  const on = !cardOn && t >= HOOK.on && t < HOOK.off;
+  HOOK.el.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  const a = t - HOOK.on;
+  const p = HOOK.on <= 0.001 ? 1 : clamp(a / 0.16);         // on the first frame it is already complete (the cover frame)
+  HOOK.inner.style.opacity = clamp(p * 2.5).toFixed(3);
+  HOOK.inner.style.transform = `translate(-50%, -50%) scale(${(0.86 + 0.14 * eBack(p, 1.6)).toFixed(4)})`;
+}
 
 function renderCaption(g, t) {
   g.words.forEach((w) => {
@@ -261,7 +290,7 @@ function makeCalendar() {
   const grp = new THREE.Group();
   const board = new THREE.Mesh(new RoundedBoxGeometry(2.6, 2.8, 0.16, 4, 0.07), M.graphite);
   board.position.set(0, -0.05, -0.14); grp.add(board);
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const months = LB.months;
   const pages = [];
   const N = months.length;
   for (let k = 0; k < N; k++) {
@@ -269,7 +298,7 @@ function makeCalendar() {
       g.fillStyle = '#f3f3f3'; g.fillRect(0, 0, cw, ch);
       g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, cw, 92);
       g.fillStyle = '#d0d0d0'; g.font = F(700, 36); g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('MONTH ' + (k + 1), cw / 2, 50);
+      g.fillText(LB.month + ' ' + (k + 1), cw / 2, 50);
       g.fillStyle = '#141414'; g.font = F(800, 150); g.fillText(months[k], cw / 2, 228);
       g.fillStyle = '#9a9a9a';
       for (let i = 0; i < 28; i++) { const x = 70 + (i % 7) * 62, y = 345 + Math.floor(i / 7) * 40; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
@@ -325,8 +354,8 @@ function makePhone() {
     g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.arc(cw / 2, 330, 46, 0, 7); g.fill();
     g.fillStyle = '#111'; g.beginPath(); g.moveTo(cw / 2 - 14, 306); g.lineTo(cw / 2 + 24, 330); g.lineTo(cw / 2 - 14, 354); g.fill();
     g.fillStyle = '#fff'; g.font = F(800, 64); g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(Math.round(n).toLocaleString('en-US'), cw / 2, 560);
-    g.fillStyle = '#9a9a9a'; g.font = F(700, 34); g.fillText('views', cw / 2, 616);
+    g.fillText(Math.round(n).toLocaleString(LB.locale), cw / 2, 560);
+    g.fillStyle = '#9a9a9a'; g.font = F(700, 34); g.fillText(LB.views, cw / 2, 616);
     g.fillStyle = '#3a3a3a'; rrect(g, 40, 680, cw - 80, 10, 5); g.fill();
     g.fillStyle = '#e5e5e5'; rrect(g, 40, 680, (cw - 80) * Math.min(1, n / 4.8e6), 10, 5); g.fill();
     g.fillStyle = '#2a2a2a';
@@ -453,7 +482,7 @@ function makeCard() {
     [26, 46, 66].forEach((r) => { g.beginPath(); g.arc(270, 258, r, -0.7, 0.7); g.stroke(); });
     g.fillStyle = '#ededed'; g.font = F(700, 64); g.textBaseline = 'middle';
     g.fillText('••••  ••••  4092', 80, 410);
-    g.fillStyle = '#a8a8a8'; g.font = F(700, 34); g.fillText('MONTHLY PLAN', 80, 500);
+    g.fillStyle = '#a8a8a8'; g.font = F(700, 34); g.fillText(LB.card, 80, 500);
     g.globalAlpha = 0.85; g.fillStyle = '#bdbdbd'; g.beginPath(); g.arc(cw - 175, ch - 90, 48, 0, 7); g.fill();
     g.fillStyle = '#6f6f6f'; g.beginPath(); g.arc(cw - 115, ch - 90, 48, 0, 7); g.fill(); g.globalAlpha = 1;
   });
@@ -504,21 +533,129 @@ function makeEyes() {
   return grp;
 }
 
+// -- chess king ("cerebral", strategy, thinking ahead)
+function makeChess() {
+  const grp = new THREE.Group(), body = new THREE.Group();
+  const P = [[0, -1.62], [0.98, -1.62], [1.0, -1.5], [0.94, -1.4], [0.82, -1.36], [0.86, -1.26], [0.68, -1.16], [0.56, -0.98],
+    [0.46, -0.55], [0.38, 0.0], [0.34, 0.3], [0.56, 0.38], [0.6, 0.47], [0.42, 0.55], [0.4, 0.62], [0.5, 0.8], [0.66, 1.08],
+    [0.68, 1.16], [0.5, 1.22], [0.24, 1.3], [0.12, 1.36], [0, 1.37]].map(([x, y]) => new THREE.Vector2(x, y));
+  body.add(new THREE.Mesh(new THREE.LatheGeometry(P, 96), M.graphite));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.035, 16, 96), M.chrome);
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.47; body.add(ring);
+  const v = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.62, 0.17, 3, 0.04), M.chrome); v.position.y = 1.62; body.add(v);
+  const h = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.17, 0.17, 3, 0.04), M.chrome); h.position.y = 1.68; body.add(h);
+  body.position.y = -0.1;
+  grp.add(body);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.4);
+    grp.position.y = lerp(-0.8, 0, e);
+    grp.scale.setScalar(lerp(0.85, 1, e));
+    body.rotation.y = lerp(-1.1, 0.35, eOut(a / 0.9)) + 0.12 * a;     // turns to face us, then keeps turning slowly
+    grp.rotation.x = 0.1; grp.rotation.z = 0.05 * Math.sin(a * 1.3);
+  };
+  return grp;
+}
+
+// -- a window with no glass: a crinkled plastic sheet taped over the frame, breathing in the draught ("celofan în geam")
+function makeWindow() {
+  const grp = new THREE.Group();
+  const fw = 2.5, fh = 2.95, th = 0.2, dep = 0.26;
+  const bar = (w, hh, x, y, d = dep, mat = M.white) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, hh, d, 3, 0.035), mat); m.position.set(x, y, 0); grp.add(m); return m; };
+  bar(fw, th, 0, fh / 2 - th / 2); bar(fw, th, 0, -fh / 2 + th / 2); bar(th, fh, -fw / 2 + th / 2, 0); bar(th, fh, fw / 2 - th / 2, 0);
+  bar(0.09, fh - 2 * th, 0, 0, dep * 0.7); bar(fw - 2 * th, 0.09, 0, 0.15, dep * 0.7);
+  const sill = bar(fw + 0.35, 0.14, 0, -fh / 2 - 0.05, dep + 0.3, M.grey); sill.position.z = 0.12;
+  const sw = fw - 2 * th + 0.12, sh = fh - 2 * th + 0.12, NX = 40, NY = 48;
+  const geo = new THREE.PlaneGeometry(sw, sh, NX, NY);
+  const pos = geo.attributes.position, base = Float32Array.from(pos.array);
+  const crease = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {      // fixed crinkles: a few sharp folds plus fine wrinkles
+    const x = base[i * 3], y = base[i * 3 + 1];
+    crease[i] = 0.09 * Math.abs(Math.sin(x * 3.1 + y * 1.7)) + 0.06 * Math.abs(Math.sin(x * -2.3 + y * 4.1 + 1.3))
+      + 0.02 * Math.sin(x * 9.0 + y * 7.0) + 0.012 * Math.sin(x * 17.0 - y * 13.0);
+  }
+  const film = new THREE.MeshPhysicalMaterial({ color: 0xa8a8a8, roughness: 0.18, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05,
+    transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+  const sheet = new THREE.Mesh(geo, film); sheet.position.z = dep / 2 + 0.03; grp.add(sheet);
+  const tapeMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d4, roughness: 0.75 });
+  [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sy]) => {
+    const tp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.15, 0.012), tapeMat);
+    tp.position.set(sx * (sw / 2 - 0.05), sy * (sh / 2 - 0.05), dep / 2 + 0.07); tp.rotation.z = sx * sy * -0.75; grp.add(tp);
+  });
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.3);
+    grp.position.y = lerp(-0.8, 0, e);
+    grp.scale.setScalar(lerp(0.86, 1, e));
+    grp.rotation.y = -0.3 + 0.06 * Math.sin(a * 0.9); grp.rotation.x = 0.06;
+    const gust = 0.5 + 0.5 * Math.sin(a * 2.4);                  // the draught pushes the plastic in and out
+    for (let i = 0; i < pos.count; i++) {
+      const x = base[i * 3], y = base[i * 3 + 1];
+      const u = x / sw + 0.5, w = y / sh + 0.5;
+      const pin = Math.sin(Math.PI * u) * Math.sin(Math.PI * w);            // held at the edges, free in the middle
+      const corner = Math.max(0, u - 0.72) * Math.max(0, 0.3 - w) * 40;     // a loose corner at the bottom right flaps
+      const z = crease[i] + pin * (0.16 * gust + 0.03 * Math.sin(a * 6 + x * 3)) + corner * (0.1 + 0.08 * Math.sin(a * 11 + y * 4));
+      pos.setZ(i, z);
+    }
+    pos.needsUpdate = true; geo.computeVertexNormals();
+  };
+  return grp;
+}
+
+// -- a small house with a chrome heart over the roof ("familia")
+function makeHouse() {
+  const grp = new THREE.Group(), hs = new THREE.Group();
+  const walls = new THREE.Mesh(new RoundedBoxGeometry(2.1, 1.45, 1.5, 3, 0.05), M.white); walls.position.y = -0.55; hs.add(walls);
+  const roof = new THREE.Shape(); roof.moveTo(-1.32, 0); roof.lineTo(1.32, 0); roof.lineTo(0, 1.05); roof.closePath();
+  const rg = new THREE.ExtrudeGeometry(roof, { depth: 1.72, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
+  rg.translate(0, 0, -0.86);
+  const rm = new THREE.Mesh(rg, M.graphite); rm.position.y = 0.17; hs.add(rm);
+  const ch = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.62, 0.28, 2, 0.03), M.grey); ch.position.set(0.62, 0.82, -0.2); hs.add(ch);
+  const door = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.8, 0.06, 2, 0.02), M.dark); door.position.set(0, -0.88, 0.76); hs.add(door);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), M.chrome); knob.position.set(0.13, -0.9, 0.8); hs.add(knob);
+  [-0.66, 0.66].forEach((x) => {
+    const wnd = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.42, 0.05, 2, 0.02), M.dark); wnd.position.set(x, -0.42, 0.76); hs.add(wnd);
+    const mx = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.035, 0.02), M.white); mx.position.set(x, -0.42, 0.79); hs.add(mx);
+    const my = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.42, 0.02), M.white); my.position.set(x, -0.42, 0.79); hs.add(my);
+  });
+  hs.position.y = -0.15;
+  grp.add(hs);
+  const hsh = new THREE.Shape();                 // a heart, extruded and bevelled
+  hsh.moveTo(0, -0.42); hsh.bezierCurveTo(-0.1, -0.3, -0.5, -0.05, -0.5, 0.17); hsh.bezierCurveTo(-0.5, 0.42, -0.2, 0.5, 0, 0.3);
+  hsh.bezierCurveTo(0.2, 0.5, 0.5, 0.42, 0.5, 0.17); hsh.bezierCurveTo(0.5, -0.05, 0.1, -0.3, 0, -0.42);
+  const hg = new THREE.ExtrudeGeometry(hsh, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelSegments: 6, curveSegments: 32 });
+  hg.translate(0, 0, -0.08);
+  const heart = new THREE.Mesh(hg, M.chrome); grp.add(heart);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.4);
+    hs.position.y = lerp(-0.95, -0.15, e);
+    hs.scale.setScalar(lerp(0.85, 1, e));
+    grp.rotation.y = lerp(-0.75, -0.35, eOut(a / 0.8)) + 0.07 * Math.sin(a * 1.2); grp.rotation.x = 0.16;
+    const q = a - 0.32, he = eBack(q / 0.35, 2.2);              // the heart pops out over the roof, then beats
+    heart.visible = q > 0;
+    const beat = 1 + 0.07 * Math.max(0, Math.sin(q * 7.5)) ** 4;
+    heart.scale.setScalar(Math.max(0.001, he * beat * 0.9));
+    heart.position.set(-0.1, 1.55 + 0.05 * Math.sin(a * 2.2), 0.3);
+    heart.rotation.y = 0.35 + 0.15 * Math.sin(a * 1.6);
+  };
+  return grp;
+}
+
 /* ------------------------------------------------------------------ build, then register the timeline */
 const OBJ = {};
 let ready = false;
 async function build() {
   await Promise.all([document.fonts.load(F(800, 50)), document.fonts.load(F(700, 50)), document.fonts.load('50px Kaushan'), document.fonts.load('50px Brush')]);
   const wrap = (inner, k) => { const o = new THREE.Group(); o.add(inner); o.scale.setScalar(k); o.userData.anim = inner.userData.anim; o.userData.inner = inner; return o; };
-  const LB = PLAN.labels || {};
-  OBJ.tag = wrap(makeTag(...(LB.tag || ['$$$', 'PRICE'])), 1.3);
+  OBJ.tag = wrap(makeTag(...LB.tag), 1.3);
   OBJ.calendar = wrap(makeCalendar(), 1.02);
   OBJ.phone = wrap(makePhone(), 1.42);
   OBJ.tiles = wrap(makeTiles(), 1.18);
   OBJ.clock = wrap(makeClock(PLAN.clockRing), 1.14);
   OBJ.card = wrap(makeCard(), 1.15);
   OBJ.eyes = wrap(makeEyes(), 1.1);
-  OBJ.free = wrap(makeTag(...(LB.free || ['FREE', 'NEW SKILL'])), 1.3);
+  OBJ.free = wrap(makeTag(...LB.free), 1.3);
+  OBJ.chess = wrap(makeChess(), 1.08);
+  OBJ.window = wrap(makeWindow(), 1.12);
+  OBJ.house = wrap(makeHouse(), 1.1);
   Object.values(OBJ).forEach((o) => { o.visible = false; scene.add(o); });
   renderer.compile(scene, camera);
   ready = true;
@@ -531,6 +668,7 @@ function renderAt(t) {
     c.el.style.display = on ? 'block' : 'none';
     if (on) { active = c; c.push = renderCard(c, t); }
   });
+  renderHook(t, !!active);
   CAPS.forEach((g) => {
     const on = !active && t >= g.on && t < g.off;
     g.el.style.display = on ? 'block' : 'none';
