@@ -1,0 +1,10 @@
+# Rendered media and scratch outputs are large and can be rebuilt from the plan with graphite.mjs;
+# only each video's plan and page are kept in git.
+*/work/
+*/out/
+*/comp_h/
+*/comp/assets/talk_v.mp4
+*/comp/.hyperframes/
+*/comp/node_modules/
+*.mp4
+*.wav
