@@ -28,7 +28,8 @@ rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
 OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
-           'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
+           'clock': [0.17], 'card': [0.15], 'eyes': [0.10],
+           'glove': [0.27, 0.64], 'medal': [0.36], 'flag': [0.22], 'ball': [0.32, 0.68], 'trophy': [0.4]}
 
 
 def T(d): return np.arange(int(d * SR)) / SR
