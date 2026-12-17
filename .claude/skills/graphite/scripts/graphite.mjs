@@ -235,7 +235,7 @@ function listen(D) {
   if (!take) { console.error('listen needs --take <video>'); process.exit(1); }
   mkdirSync(join(D, 'work'), { recursive: true });
   ff(['-i', take, '-vn', '-ac', '1', '-ar', '16000', join(D, 'work', 'take16k.wav')]);
-  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : [])]);
+  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]);
   // one frame of the take with a 0-1 ruler across it: read where the face's centre is -> prep --face-x
   const fr = join(D, 'work', 'take_frame.png');
   ff(['-ss', String(Math.max(0, duration(take) * 0.3).toFixed(2)), '-i', take, '-frames:v', '1', '-vf', 'scale=1280:-2', fr]);
@@ -350,7 +350,7 @@ else if (cmd === 'selftest') await selftest();
 else if (cmd === 'new') { needDir(D, cmd); newVideo(D); }
 else if (cmd === 'listen') { needDir(D, cmd); listen(D); }
 else if (cmd === 'prep') { needDir(D, cmd); prep(D); }
-else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : [])]); }
+else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]); }
 else if (cmd === 'build') { needDir(D, cmd); await build(D, rest[0]); }
 else if (cmd === 'snap') { needDir(D, cmd); hf(compDir(D, rest[0]), ['snapshot', '--at', rest[1], '--no-end', '-o', join(D, 'work', `snap_${rest[0]}`)]); }
 else if (cmd === 'render') { needDir(D, cmd); for (const f of fmts(rest[0])) hf(compDir(D, f), ['render', '-o', join(D, 'work', `picture_${f}.mp4`), '-q', 'delivery']); }

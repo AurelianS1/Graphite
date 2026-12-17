@@ -11,7 +11,10 @@ const root = document.getElementById('root');
 const W = +root.dataset.width, H = +root.dataset.height, DUR = +root.dataset.duration;
 const VERT = H > W;
 // layout: measured on the reel (720x1280) as fractions, recomposed for 16:9
-const L = VERT
+// PLAN.safe = 'tiktok': the 9:16 layout pulled inside TikTok's safe zone (top bar, right-hand buttons, caption/description at the bottom)
+const L = VERT && PLAN.safe === 'tiktok'
+  ? { G: 0.74 * W, cy: 0.47 * H, t1: 0.158 * H, t2: 0.200 * H, tS: 0.05 * H, sub: 0.722 * H, subS: 0.048 * H, subH: 0.072 * H, cap: 0.645 * H, capS: 0.052 * H }
+  : VERT
   ? { G: 0.79 * W, cy: 0.50 * H, t1: 0.192 * H, t2: 0.237 * H, tS: 0.05 * H, sub: 0.79 * H, subS: 0.05 * H, subH: 0.085 * H, cap: 0.70 * H, capS: 0.056 * H }
   : { G: 0.6 * H, cy: 0.535 * H, t1: 0.07 * H, t2: 0.152 * H, tS: 0.072 * H, sub: 0.912 * H, subS: 0.066 * H, subH: 0.105 * H, cap: 0.80 * H, capS: 0.08 * H };
 const S = Math.round(L.G * 1.32);           // the 3D layer: a square over the grid
@@ -113,6 +116,32 @@ const CAPS = PLAN.caps.map((g) => {
   const words = g.lines.flat().map((w, i) => ({ el: spans[i], t: w[1], st: w[2] || 's' }));
   return { ...g, el, words };
 });
+
+/* the hook: one boxed line (or two) of high-contrast text for the first seconds, inside the safe zone.
+   PLAN.hook = { on, off, lines: [[[word, style?]...]...], x?: 0.47, y?: 0.52 }  (x, y = the box centre as fractions of W, H; style 'r' = red) */
+const HOOK = (() => {
+  const k = PLAN.hook;
+  if (!k) return null;
+  const el = document.createElement('div');
+  el.className = 'hook';
+  const fs = (k.size || (VERT ? 0.036 : 0.06)) * H;
+  el.style.fontSize = fs.toFixed(1) + 'px';
+  el.innerHTML = k.lines.map((line) => `<div class="hl">${line.map(([w, st]) => `<span class="hw2 ${st === 'r' ? 'hr' : ''}">${w}</span>`).join(' ')}</div>`).join('');
+  el.style.left = ((k.x ?? 0.47) * W).toFixed(1) + 'px';
+  el.style.top = ((k.y ?? 0.52) * H).toFixed(1) + 'px';
+  root.appendChild(el);
+  return { ...k, el };
+})();
+function renderHook(t) {
+  if (!HOOK) return;
+  const a = t - HOOK.on, b = HOOK.off - t;
+  if (a < 0 || b <= 0) { HOOK.el.style.display = 'none'; return; }
+  HOOK.el.style.display = 'block';
+  const op = HOOK.on <= 0.001 ? 1 : clamp(a / 0.08);
+  HOOK.el.style.opacity = Math.min(op, clamp(b / 0.12)).toFixed(3);
+  const sc = HOOK.on <= 0.001 ? lerp(0.94, 1, eOut(a / 0.25)) : 0.9 + 0.1 * eBack(a / 0.25, 1.4);
+  HOOK.el.style.transform = `translate(-50%, -50%) scale(${sc.toFixed(4)})`;
+}
 
 function renderCaption(g, t) {
   g.words.forEach((w) => {
@@ -387,7 +416,7 @@ function makeTiles() {
 }
 
 // -- chrome alarm clock ("go to sleep, wake up")
-function makeClock(ringAge) {
+function makeClock(ringAge, from = 11, to = 19) {
   const grp = new THREE.Group(), body = new THREE.Group();
   const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.62, 96), M.chrome);
   cyl.rotation.x = Math.PI / 2; body.add(cyl);
@@ -424,11 +453,11 @@ function makeClock(ringAge) {
     grp.position.y = lerp(-0.9, -0.05, e);
     grp.scale.setScalar(lerp(0.86, 1, e));
     grp.rotation.y = -0.32 + 0.05 * Math.sin(a * 1.1); grp.rotation.x = 0.08;
-    const spin = eIO((a - 0.25) / (ringAge - 0.35));         // the night goes by: 11:00 pm to 7:00 am
-    const hours = 11 + 8 * spin;
+    const spin = eIO((a - 0.25) / (ringAge - 0.35));         // the night goes by: 11:00 pm to 7:00 am (PLAN.clockFrom / clockTo)
+    const hours = from + (to - from) * spin;
     hM.rotation.z = -Math.PI * 2 * (hours % 1);
     hH.rotation.z = -Math.PI * 2 * ((hours % 12) / 12);
-    hS.rotation.z = -Math.PI * 2 * (a * 0.9 + 60 * 8 * spin);
+    hS.rotation.z = -Math.PI * 2 * (a * 0.9 + 60 * (to - from) * spin);
     const r = a - ringAge;                                   // then it rings
     const env = r > 0 ? Math.exp(-r * 1.7) * clamp(r / 0.05) : 0;
     body.rotation.z = 0.075 * env * Math.sin(r * 2 * Math.PI * 22);
@@ -504,6 +533,78 @@ function makeEyes() {
   return grp;
 }
 
+// -- hourglass ("right away", "very short"): spins in upright, the sand runs through fast
+function makeHourglass() {
+  const grp = new THREE.Group(), body = new THREE.Group();
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.28,
+    clearcoat: 1, envMapIntensity: 2.2, side: THREE.DoubleSide, depthWrite: false });
+  const sand = new THREE.MeshStandardMaterial({ color: 0x8e8e8e, roughness: 0.95 });
+  const half = 1.02, pts = [];
+  for (let i = 0; i <= 40; i++) { const u = i / 40 * 0.86; pts.push(new THREE.Vector2(0.085 + 0.6 * Math.pow(Math.sin(Math.PI * u), 0.8), u / 0.86 * half)); }
+  const bulb = new THREE.LatheGeometry(pts, 64);
+  const up = new THREE.Mesh(bulb, glass), dn = new THREE.Mesh(bulb, glass);
+  dn.rotation.x = Math.PI; up.renderOrder = dn.renderOrder = 2; body.add(up, dn);
+  [-1, 1].forEach((sd) => {
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.16, 64), M.graphite); plate.position.y = sd * (half + 0.08); body.add(plate);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.04, 12, 64), M.chrome); rim.rotation.x = Math.PI / 2; rim.position.y = sd * (half + 0.08); body.add(rim);
+  });
+  for (let i = 0; i < 3; i++) {
+    const an = i / 3 * Math.PI * 2 + 0.5, p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2 * half + 0.1, 16), M.chrome);
+    p.position.set(Math.cos(an) * 0.73, 0, Math.sin(an) * 0.73); body.add(p);
+  }
+  const topG = new THREE.ConeGeometry(0.5, 0.62, 48); topG.rotateX(Math.PI); topG.translate(0, 0.31, 0);   // apex at the neck
+  const top = new THREE.Mesh(topG, sand); top.position.y = 0.06; body.add(top);
+  const pileG = new THREE.ConeGeometry(0.5, 0.42, 48); pileG.translate(0, 0.21, 0);
+  const pile = new THREE.Mesh(pileG, sand); pile.position.y = -half + 0.02; body.add(pile);
+  const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 8), sand); body.add(stream);
+  grp.add(body);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.3);
+    grp.scale.setScalar(Math.max(0.001, lerp(0.6, 1, e)));
+    body.rotation.z = Math.PI * (1 - eOut(a / 0.42));                  // flips upright
+    grp.rotation.y = 0.2 * Math.sin(a * 1.2); grp.rotation.x = 0.12;
+    grp.position.y = 0.05 * Math.sin(a * 1.7);
+    const p = clamp((a - 0.42) / 1.05);                                 // the sand runs through
+    const st = Math.cbrt(1 - p), sb = Math.cbrt(0.08 + 0.92 * p);
+    top.visible = p < 0.999; top.scale.set(st, st, st);
+    pile.scale.set(sb, sb, sb);
+    const pileTop = -half + 0.02 + 0.42 * sb;
+    stream.visible = p > 0 && p < 1;
+    stream.scale.y = Math.max(0.001, 0.06 - pileTop); stream.position.y = (0.06 + pileTop) / 2;
+  };
+  return grp;
+}
+
+// -- town sign ("I'm from <town>"): a plate on a post, words from PLAN.labels.sign = [name, small line above]
+function makeSign(label, small) {
+  const grp = new THREE.Group(), body = new THREE.Group();
+  const w = 3.0, h = 1.22;
+  const plate = new THREE.Mesh(new RoundedBoxGeometry(w, h, 0.08, 4, 0.06), M.white); body.add(plate);
+  const d = decal(w * 0.96, h * 0.92, 900, (g, cw, ch) => {
+    g.strokeStyle = '#161616'; g.lineWidth = 14; rrect(g, 16, 16, cw - 32, ch - 32, 26); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (small) { g.fillStyle = '#5a5a5a'; g.font = F(700, 46); g.fillText(small, cw / 2, ch * 0.27); }
+    g.fillStyle = '#111'; let fs = 200; g.font = F(800, fs);
+    while (g.measureText(label).width > cw * 0.84 && fs > 60) { fs -= 6; g.font = F(800, fs); }
+    g.fillText(label, cw / 2, small ? ch * 0.6 : ch * 0.52);
+  });
+  d.position.z = 0.045; body.add(d);
+  [-1, 1].forEach((sd) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.5, 20), M.satin);
+    post.position.set(sd * 0.95, -h / 2 - 0.7, -0.08); body.add(post);
+  });
+  body.position.y = 0.55;
+  grp.add(body);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.42, 1.4);
+    grp.position.y = lerp(-0.5, 0, e);
+    grp.scale.setScalar(Math.max(0.001, lerp(0.8, 1, e)));
+    grp.rotation.z = 0.12 * Math.exp(-a * 2.4) * Math.sin(a * 7) + 0.015 * Math.sin(a * 1.3);
+    grp.rotation.y = -0.3 + 0.12 * Math.sin(a * 1.1); grp.rotation.x = 0.05;
+  };
+  return grp;
+}
+
 /* ------------------------------------------------------------------ build, then register the timeline */
 const OBJ = {};
 let ready = false;
@@ -515,7 +616,9 @@ async function build() {
   OBJ.calendar = wrap(makeCalendar(), 1.02);
   OBJ.phone = wrap(makePhone(), 1.42);
   OBJ.tiles = wrap(makeTiles(), 1.18);
-  OBJ.clock = wrap(makeClock(PLAN.clockRing), 1.14);
+  OBJ.clock = wrap(makeClock(PLAN.clockRing, PLAN.clockFrom ?? 11, PLAN.clockTo ?? 19), 1.14);
+  OBJ.hourglass = wrap(makeHourglass(), 1.12);
+  OBJ.sign = wrap(makeSign(...(LB.sign || ['CITY', ''])), 1.05);
   OBJ.card = wrap(makeCard(), 1.15);
   OBJ.eyes = wrap(makeEyes(), 1.1);
   OBJ.free = wrap(makeTag(...(LB.free || ['FREE', 'NEW SKILL'])), 1.3);
@@ -525,6 +628,7 @@ async function build() {
 }
 
 function renderAt(t) {
+  renderHook(t);
   let active = null;
   CARDS.forEach((c) => {
     const on = t >= c.on && t < c.off;
