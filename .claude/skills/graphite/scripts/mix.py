@@ -5,7 +5,8 @@ Every cue comes from the plan (work/plan.json, written by `graphite.mjs mix` fro
     caption after a cut back to the face lands, 3 on every card subtitle
   - a short tonal pop when a card's 3D object lands (per object: OBJ_POP)
   - a thin high shimmer under every red glow word (caption styles r and R), softer under white glow script (w)
-  - object sounds: calendar tear-offs, the view counter ticking, clock ticks racing then the bell on clockRing
+  - object sounds: calendar tear-offs, the view counter ticking, clock ticks racing then the bell on clockRing,
+    a record scratch / small knock on every card beat word (`hits`)
   - the bed ~20 dB under the voice, out on plan.drops, faded over the last second
 Measured on the reference reel (reference/style.md): clicks/pops/shimmer only, no booms, no whooshes, bed 21.6 dB under.
 Writes work/mix_raw.wav (peak <= -0.45 dBFS). graphite.mjs finish brings it to -12 LUFS, -1 dBTP.
@@ -28,7 +29,8 @@ rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
 OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
-           'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
+           'clock': [0.17], 'card': [0.15], 'eyes': [0.10], 'turntable': [0.16], 'speaker': [0.16], 'shield': [0.18],
+           'mic': [0.12]}
 
 
 def T(d): return np.arange(int(d * SR)) / SR
@@ -90,6 +92,21 @@ def tick():
     return (np.sin(2 * np.pi * 1300 * t) * np.exp(-t / 0.004) + hp(rng.standard_normal(len(t)), 0.5) * np.exp(-t / 0.0015) * 0.4) * 0.5
 
 
+def knock(f=900, d=0.09):
+    """a small dry knock for a card's beat words (plan card `hits`): a damped tone + a tick of noise, no boom"""
+    t = T(d)
+    return (np.sin(2 * np.pi * f * t) * np.exp(-t / 0.018) + 0.5 * np.sin(2 * np.pi * f * 1.52 * t) * np.exp(-t / 0.01)
+            + hp(rng.standard_normal(len(t)), 0.5) * np.exp(-t / 0.003) * 0.5) * 0.45
+
+
+def scratch(d=0.16):
+    """a short record scratch: band-passed noise swept up then down"""
+    t = T(d)
+    n = hp(hp(rng.standard_normal(len(t)), 0.7), 0.7)
+    sweep = np.sin(2 * np.pi * (900 + 1600 * np.sin(np.pi * t / d)) * t)
+    return n * (0.6 + 0.4 * sweep) * np.sin(np.pi * t / d) ** 2 * 0.3
+
+
 def bell(d=1.1):
     t = T(d)
     s = np.zeros(len(t))
@@ -122,6 +139,9 @@ for c in cards:
         while tt < ring - 0.05:
             place(fx, tick(), tt, -19); tt += max(0.045, 0.16 * max(0.0, 1 - (tt - a - 0.25) / max(0.3, ring - a - 0.35)) ** 1.5)
         place(fx, bell(1.1), ring, -9)
+    for h in c.get('hits', []):                         # beat words the object reacts to
+        if o == 'turntable': place(fx, scratch(), h, -17, rng.uniform(-0.2, 0.2))
+        else: place(fx, knock({'shield': 620, 'speaker': 420, 'mic': 1100}.get(o, 900)), h, -16, rng.uniform(-0.2, 0.2))
 face_on = sorted({g['on'] for g in caps if not in_card(g['on']) and (g['on'] < 0.05 or in_card(g['on'] - 0.05))})
 for t in face_on: burst(t + 0.15, 3, 0.075, -17)
 for g in caps:

@@ -42,6 +42,7 @@ code recomposes (grid 60% of the height, title above, subtitle below, captions a
 1. `new "$V"` copies the template page into `$V/comp`.
 2. `listen "$V" --take <video>`: every word of the whole take in `work/take_words.txt` (+ `wave_take_words.png`). Read it to pick the
    stretch and to find the mistakes: restarts, repeated sentences, "um", long pauses. Keep the LAST clean take of each line.
+   Not English? Add `--lang ro --model large-v3` (any Whisper language code) to `listen` and `words`: small.en only knows English.
    It also writes `work/take_frame.png`: one frame with a red 0.0-1.0 ruler across it. Read the face's centre off it for `--face-x`.
 3. **Voice first.** `prep "$V" --take <video> [--audio <clean wav>] --from <s> --to <s> --face-x 0.5`, or with mistakes cut out:
    `--keep 12.40-18.92,20.10-31.45` (ranges of the take, joined in order). Writes `work/voice.wav` (48 kHz), `comp/assets/talk_v.mp4`
@@ -58,6 +59,10 @@ code recomposes (grid 60% of the height, title above, subtitle below, captions a
    - `caps: { on, off, lines: [[[word, t, style?]...]...], dx?: [em per line] }`. 1-3 words a line, 1-3 lines, lines staggered
      with `dx`. Style `s` white sans (default), `r` red glow script (the feeling word), `w` white glow script, `R` big red glow
      sans (money). One accent per group. Groups replace each other whole; never over a card.
+   - `hook` (optional, for TikTok/Reels): `{ off, y, size?, lines: [[[word, 'r'?]...]...] }`, a dark box with 3-6 bold words over
+     the first ~2 s, `y` = its top (0-1 of the height) on the chest, clear of the face; it sits left of centre, away from the app's
+     right-hand buttons. Captions under it take `y` (their centre, 0-1) to go below it, one line a group.
+   - `hits` on a card: times of beat words the object reacts to (turntable jumps and scratches, shield jolts, mic rings).
    - `dur` (voice + ≥ 2 s on the closing line), `drops` (music dropouts on punch words, ~4-5 a 30 s; only matter with music),
      `clockRing` (age of the clock's ring), `labels` (the words on the price tags: `{ tag: ['$$$', 'PRICE'], free: ['FREE', 'NEW SKILL'] }`).
    - Only the speaker's words on cards and captions, spelled as they said them. Real numbers only.
@@ -74,7 +79,9 @@ Built procedurally in three.js with a studio environment map, then made grey (`g
 in a square layer 1.32x the grid. Each has an entrance (pop or short drop/slide up, 0.35-0.5 s) and keeps drifting.
 `tag` / `free` (swinging price tag, words from `labels`), `calendar` (tear-off pages, faster and faster), `phone` (view
 counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 11 pm to 7 am, then it rings and shakes on
-`clockRing`), `card` (metal card spins in), `eyes` (black icon, two glowing eyes, one blink). New object: write a
+`clockRing`), `card` (metal card spins in), `eyes` (black icon, two glowing eyes, one blink), `turntable` (DJ deck, the record
+spins, label from `labels.turntable`), `speaker` (stage speaker, the woofer pumps), `shield` (clear riot shield, word from
+`labels.shield`, pushed harder and harder), `mic` (stage microphone, sound rings on its `hits`). New object: write a
 `makeX()` that returns a Group with `userData.anim(age)`, add it in `build()` with a size, add its pop time to `OBJ_POP` in
 `scripts/mix.py`. Keep it greyscale, one object per card, inside the layer (nothing enters from outside it: it would be clipped).
 
@@ -88,6 +95,10 @@ counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 1
   (tear-offs, counter ticks, clock ticks and bell). No booms, no whooshes, no risers. Music (if any) ~20 dB under the voice.
 - **Never regrade the user's camera.** A bright room stays bright: the captions carry a soft shadow and sit on the shirt.
 - Learn the edit, never the content: no one else's footage, voice, music, logos or words in the video.
+- (2026-12-17) Not English: transcribe with the language set (`--lang`), keep every on-screen word in that language with its
+  diacritics; the fonts carry the full Latin set (ă â î ș ț). A podcast clip with camera cuts and a moving speaker: make
+  `talk_v.mp4` with a crop that follows the face per range (never a squeeze), and cut the other speaker's lines and laughs.
+- (2026-12-17) A white shirt with a red print: the captions need a dark halo (red script included), not only a soft shadow.
 - Cross-platform: only `graphite.mjs` commands, Node and Python. No bash-only commands (`open`, `cd … &&`, `VAR=x cmd`, `rm -rf`)
   in instructions to the user.
 

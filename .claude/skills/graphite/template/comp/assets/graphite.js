@@ -106,13 +106,37 @@ const CAPS = PLAN.caps.map((g) => {
     h += '</div>';
   });
   el.innerHTML = h;
-  el.style.top = (L.cap - L.capS * 0.5 * g.lines.length).toFixed(1) + 'px';
+  el.style.top = ((g.y != null ? g.y * H : L.cap) - L.capS * 0.5 * g.lines.length).toFixed(1) + 'px';   // y: optional centre (0-1 of the height)
   el.style.fontSize = L.capS.toFixed(1) + 'px';
   capsEl.appendChild(el);
   const spans = el.querySelectorAll('.cw');
   const words = g.lines.flat().map((w, i) => ({ el: spans[i], t: w[1], st: w[2] || 's' }));
   return { ...g, el, words };
 });
+
+/* the hook (optional): PLAN.hook = { off, y, x?, size?, lines: [[[word, style?]...]...] }, style 'r' = red glow. A dark box with
+   white bold text over the first seconds, on the chest (y = top of the box, 0-1 of the height), clear of the face and of
+   the app's buttons (x = centre, default 0.465 W on 9:16: a little left of centre, away from the right-hand rail). */
+const HOOK = (() => {
+  const hk = PLAN.hook;
+  if (!hk) return null;
+  const el = document.createElement('div');
+  el.className = 'hook';
+  el.innerHTML = hk.lines.map((ln) => `<div>${ln.map(([w, st]) => `<span class="${st === 'r' ? 'hr' : ''}">${w}</span>`).join(' ')}</div>`).join('');
+  el.style.top = (hk.y * H).toFixed(1) + 'px';
+  el.style.left = ((hk.x != null ? hk.x : (VERT ? 0.465 : 0.5)) * W).toFixed(1) + 'px';
+  el.style.fontSize = ((hk.size || (VERT ? 0.0365 : 0.062)) * H).toFixed(1) + 'px';   // size: optional, 0-1 of the height
+  capsEl.appendChild(el);
+  return { ...hk, el };
+})();
+function renderHook(t) {
+  if (!HOOK) return;
+  const on = t >= (HOOK.on || 0) && t < HOOK.off;
+  HOOK.el.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  const a = t - (HOOK.on || 0);
+  HOOK.el.style.transform = `translateX(-50%) scale(${(0.94 + 0.06 * eBack(a / 0.22, 1.4)).toFixed(4)})`;
+}
 
 function renderCaption(g, t) {
   g.words.forEach((w) => {
@@ -504,6 +528,172 @@ function makeEyes() {
   return grp;
 }
 
+// `hits` (second argument of every anim): ages of the card's beat words (plan card `hits`), for objects that react to them
+const hitPulse = (a, hits, k = 9) => (hits || []).reduce((m, h) => (a >= h ? Math.max(m, Math.exp(-(a - h) * k)) : m), 0);
+
+// -- DJ turntable ("the DJ went bam, bam"): the record spins, the deck jumps on every beat
+function makeTurntable(label) {
+  const grp = new THREE.Group(), deck = new THREE.Group();
+  deck.add(new THREE.Mesh(new RoundedBoxGeometry(3.3, 0.34, 2.5, 5, 0.09), M.graphite));
+  const platter = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, 0.1, 96), M.chrome);
+  platter.position.set(-0.38, 0.22, 0.02); deck.add(platter);
+  const rec = new THREE.Group(); rec.position.set(-0.38, 0.285, 0.02); deck.add(rec);
+  const vinyl = canvasTex(1024, 1024, (g, cw) => {
+    const c = cw / 2;
+    g.fillStyle = '#111'; g.beginPath(); g.arc(c, c, c, 0, 7); g.fill();
+    for (let r = c * 0.36; r < c * 0.98; r += 5) { g.strokeStyle = `rgba(255,255,255,${0.04 + 0.05 * ((r / 5) % 3 === 0)})`; g.lineWidth = 1.2; g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke(); }
+    const sh = g.createLinearGradient(0, 0, cw, cw); sh.addColorStop(0.3, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.7, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.beginPath(); g.arc(c, c, c * 0.98, 0, 7); g.fill();
+    g.fillStyle = '#d9d9d9'; g.beginPath(); g.arc(c, c, c * 0.33, 0, 7); g.fill();
+    g.fillStyle = '#1a1a1a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = F(800, 92);
+    g.font = F(800, Math.min(92, 92 * c * 0.5 / g.measureText(label).width)); g.fillText(label, c, c - 60);
+    g.fillStyle = '#777'; g.font = F(700, 34); g.fillText('33 RPM', c, c + 82);
+  });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.97, 96), new THREE.MeshStandardMaterial({ map: vinyl.tex, roughness: 0.3, metalness: 0.2 }));
+  disc.rotation.x = -Math.PI / 2; rec.add(disc);
+  const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 16), M.chrome); spindle.position.y = 0.05; rec.add(spindle);
+  const pivot = new THREE.Group(); pivot.position.set(1.12, 0.2, -0.78); deck.add(pivot);
+  const pv = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.22, 32), M.chrome); pv.position.y = 0.1; pivot.add(pv);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 16), M.chrome);
+  arm.rotation.z = Math.PI / 2; arm.position.set(-0.72, 0.24, 0); pivot.add(arm);
+  const head = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.08, 0.16, 3, 0.03), M.satin); head.position.set(-1.5, 0.2, 0); pivot.add(head);
+  const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 24), M.satin); cw.rotation.z = Math.PI / 2; cw.position.set(0.22, 0.24, 0); pivot.add(cw);
+  pivot.rotation.y = -0.62;
+  [[1.12, 0.75], [1.12, 0.35]].forEach(([x, z]) => { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 24), M.chrome); k.position.set(x, 0.21, z); deck.add(k); });
+  const slot = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.03, 0.9, 2, 0.015), M.black); slot.position.set(1.42, 0.18, 0.35); deck.add(slot);
+  grp.add(deck);
+  grp.userData.anim = (a, hits) => {
+    const e = eBack(a / 0.42, 1.3), p = hitPulse(a, hits, 10);
+    grp.position.y = lerp(-0.8, 0.0, e);
+    grp.scale.setScalar(lerp(0.86, 1, e) * (1 + 0.07 * p));
+    deck.position.y = 0.14 * p;
+    grp.rotation.x = 0.62 + 0.03 * Math.sin(a * 1.3); grp.rotation.y = -0.32 + 0.06 * Math.sin(a * 0.9); grp.rotation.z = 0.05 * p;
+    rec.rotation.y = -a * 3.6 - 1.4 * p;
+  };
+  return grp;
+}
+
+// -- a stage speaker ("keep singing"): the woofer pumps to the beat
+function makeSpeaker() {
+  const grp = new THREE.Group();
+  grp.add(new THREE.Mesh(new RoundedBoxGeometry(2.0, 3.1, 1.3, 5, 0.12), M.graphite));
+  const cone = (r, depth, y, mat, capMat) => {
+    const g2 = new THREE.Group(); g2.position.set(0, y, 0.655);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.06, 16, 64), M.chrome); g2.add(ring);
+    const pts = []; for (let i = 0; i <= 12; i++) { const q = i / 12; pts.push(new THREE.Vector2(lerp(r * 0.22, r * 0.97, q), -depth * (1 - q * q))); }
+    const c = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), mat); c.rotation.x = Math.PI / 2; g2.add(c);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 0.26, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+    cap.rotation.x = Math.PI / 2; cap.position.z = -depth * 0.95; g2.add(cap);
+    grp.add(g2); return { c, cap, depth };
+  };
+  const woof = cone(0.78, 0.32, -0.5, new THREE.MeshPhysicalMaterial({ color: 0x1e1e1e, roughness: 0.55, side: THREE.DoubleSide }), M.satin);
+  const twt = cone(0.32, 0.08, 0.95, M.dark, M.chrome);
+  [[-0.78, 1.35], [0.78, 1.35], [-0.78, -1.35], [0.78, -1.35]].forEach(([x, y]) => { const s = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), M.chrome); s.position.set(x, y, 0.66); grp.add(s); });
+  grp.userData.anim = (a, hits) => {
+    const e = eBack(a / 0.42, 1.3);
+    grp.position.y = lerp(-0.8, 0.0, e);
+    grp.scale.setScalar(lerp(0.86, 1, e));
+    grp.rotation.y = -0.38 + 0.06 * Math.sin(a * 1.1); grp.rotation.x = 0.05;
+    const beat = a > 0.3 ? Math.pow(Math.abs(Math.sin((a - 0.3) * Math.PI * 2.3)), 10) : 0;
+    const p = Math.max(beat, hitPulse(a, hits, 9));
+    woof.c.position.z = 0.09 * p; woof.cap.position.z = -woof.depth * 0.95 + 0.09 * p;
+    twt.cap.position.z = -twt.depth * 0.95 + 0.02 * p;
+    grp.position.x = 0.012 * p * Math.sin(a * 90);
+  };
+  return grp;
+}
+
+// -- a riot shield ("we can't hold them"): pushed harder and harder, a jolt on every beat word
+function makeShield(label) {
+  const grp = new THREE.Group(), body = new THREE.Group();
+  const w = 2.2, h = 3.3;
+  const bend = (geo, k) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - k * p.getX(i) * p.getX(i)); p.needsUpdate = true; geo.computeVertexNormals(); return geo; };
+  const shellMat = new THREE.MeshPhysicalMaterial({ color: 0xbdbdbd, roughness: 0.12, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08 });
+  // a dense plane, bent, with the rounded outline as an alpha mask (bends smoothly, unlike an extrude's caps)
+  const plane = bend(new THREE.PlaneGeometry(w, h, 40, 60), 0.16);
+  const outline = (g, cw, ch, inset) => {            // an arched top, straight sides, rounded bottom corners
+    const i = inset, r = 30;
+    g.beginPath(); g.moveTo(i, ch * 0.2); g.quadraticCurveTo(cw / 2, -ch * 0.07 + i * 1.6, cw - i, ch * 0.2);
+    g.lineTo(cw - i, ch - i - r); g.quadraticCurveTo(cw - i, ch - i, cw - i - r, ch - i); g.lineTo(i + r, ch - i);
+    g.quadraticCurveTo(i, ch - i, i, ch - i - r); g.closePath();
+  };
+  const mask = canvasTex(256, 384, (g, cw, ch) => { g.fillStyle = '#fff'; outline(g, cw, ch, 2); g.fill(); });
+  const edge = canvasTex(512, 768, (g, cw, ch) => {
+    const gr = g.createLinearGradient(0, 0, cw, ch); gr.addColorStop(0, 'rgba(255,255,255,0.0)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+    g.fillStyle = gr; outline(g, cw, ch, 4); g.fill();
+    g.strokeStyle = 'rgba(25,25,25,0.9)'; g.lineWidth = 14; outline(g, cw, ch, 10); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 4; outline(g, cw, ch, 24); g.stroke();
+  });
+  const em = new THREE.Mesh(bend(new THREE.PlaneGeometry(w, h, 40, 60), 0.16), new THREE.MeshStandardMaterial({ map: edge.tex, transparent: true, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -1 }));
+  em.position.z = 0.045;
+  const front = new THREE.Mesh(plane, shellMat.clone()); front.material.alphaMap = mask.tex; front.material.transparent = true; front.material.opacity = 0.5; front.material.depthWrite = false; front.position.z = 0.04; body.add(front); body.add(em);
+  const back = new THREE.Mesh(plane.clone(), M.satin.clone()); back.material.alphaMap = mask.tex; back.material.transparent = true; back.material.opacity = 0.35; back.material.depthWrite = false; back.rotation.y = Math.PI; back.position.z = 0.0; body.add(back);
+  const band = bend(new THREE.PlaneGeometry(w * 0.9, 0.62, 40, 4), 0.16);
+  const bt = canvasTex(1100, 310, (g, cw, ch) => {
+    g.fillStyle = '#f2f2f2'; rrect(g, 0, 0, cw, ch, 26); g.fill();
+    g.fillStyle = '#141414'; g.font = F(800, label.length > 8 ? 150 : 176); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, cw / 2, ch / 2 + 8);
+  });
+  const bm = new THREE.Mesh(band, new THREE.MeshStandardMaterial({ map: bt.tex, transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }));
+  bm.position.set(0, -0.15, 0.05); body.add(bm);
+  const win = bend(new THREE.PlaneGeometry(w * 0.7, 0.42, 30, 2), 0.16);
+  const wt = canvasTex(700, 260, (g, cw, ch) => { g.fillStyle = 'rgba(20,20,20,0.85)'; rrect(g, 0, 0, cw, ch, 60); g.fill(); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(40, 40, cw * 0.5, 16); });
+  const wm = new THREE.Mesh(win, new THREE.MeshStandardMaterial({ map: wt.tex, transparent: true, roughness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 }));
+  wm.position.set(0, 1.0, 0.05); wm.scale.set(0.8, 0.55, 1); body.add(wm);
+  grp.add(body);
+  grp.userData.anim = (a, hits) => {
+    const e = eBack(a / 0.45, 1.2), p = hitPulse(a, hits, 8);
+    const push = clamp((a - 0.5) / 1.6);                       // harder and harder
+    grp.position.y = lerp(-0.9, 0.0, e);
+    grp.scale.setScalar(lerp(0.86, 1, e));
+    grp.rotation.y = -0.3 + 0.05 * Math.sin(a * 1.1);
+    grp.rotation.x = 0.04 - 0.1 * p;
+    body.rotation.z = (0.012 + 0.03 * push) * Math.sin(a * 23) + 0.05 * p * Math.sin(a * 41);
+    body.position.x = (0.01 + 0.03 * push) * Math.sin(a * 31);
+    body.position.z = -0.25 * p;
+  };
+  return grp;
+}
+
+// -- a stage microphone ("a battle"): sound rings leave the grille on every beat word
+function makeMic() {
+  const grp = new THREE.Group(), mic = new THREE.Group();
+  const mesh = canvasTex(512, 256, (g, cw, ch) => {
+    g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, cw, ch);
+    g.strokeStyle = '#d8d8d8'; g.lineWidth = 3;
+    for (let x = -ch; x < cw + ch; x += 14) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + ch, ch); g.stroke(); g.beginPath(); g.moveTo(x + ch, 0); g.lineTo(x, ch); g.stroke(); }
+  });
+  mesh.tex.wrapS = mesh.tex.wrapT = THREE.RepeatWrapping; mesh.tex.repeat.set(3, 3);
+  const headMat = new THREE.MeshStandardMaterial({ map: mesh.tex, metalness: 0.85, roughness: 0.32, envMapIntensity: 1.2 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 64, 32), headMat); head.position.y = 1.05; mic.add(head);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.56, 0.2, 64), M.chrome); band.position.y = 0.6; mic.add(band);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.25, 2.1, 64), M.graphite); body.position.y = -0.55; mic.add(body);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 12, 48), M.chrome); ring.rotation.x = Math.PI / 2; ring.position.y = 0.48; mic.add(ring);
+  const sw = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.34, 0.06, 3, 0.03), M.satin); sw.position.set(0, -0.2, 0.37); sw.rotation.x = -0.08; mic.add(sw);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.18, 48), M.chrome); tail.position.y = -1.68; mic.add(tail);
+  mic.rotation.z = -0.42; mic.rotation.x = 0.2;
+  grp.add(mic);
+  const rings = [0, 1, 2].map(() => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.022, 8, 96), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
+    grp.add(m); return m;
+  });
+  grp.userData.anim = (a, hits) => {
+    const e = eBack(a / 0.42, 1.5), p = hitPulse(a, hits, 9);
+    grp.position.y = lerp(-0.9, -0.15, e);
+    grp.scale.setScalar(lerp(0.6, 1, e) * (1 + 0.05 * p));
+    grp.rotation.y = -0.3 + 0.18 * Math.sin(a * 0.9); grp.rotation.x = 0.05 * Math.sin(a * 1.3);
+    const hx = Math.sin(0.42) * 1.05, hy = Math.cos(0.42) * 1.05;          // the grille, after the tilt
+    const starts = (hits && hits.length ? hits : [0.35]).slice(-3);
+    rings.forEach((m, i) => {
+      const h = starts[i], q = h != null && a >= h ? (a - h) / 0.9 : -1;
+      m.visible = q >= 0 && q < 1;
+      if (!m.visible) return;
+      m.position.set(hx, hy, 0.1); m.rotation.set(0.25, -0.5, 0);
+      m.scale.setScalar(0.7 + 1.3 * eOut(q)); m.material.opacity = 0.75 * (1 - q);
+    });
+  };
+  return grp;
+}
+
 /* ------------------------------------------------------------------ build, then register the timeline */
 const OBJ = {};
 let ready = false;
@@ -519,6 +709,10 @@ async function build() {
   OBJ.card = wrap(makeCard(), 1.15);
   OBJ.eyes = wrap(makeEyes(), 1.1);
   OBJ.free = wrap(makeTag(...(LB.free || ['FREE', 'NEW SKILL'])), 1.3);
+  OBJ.turntable = wrap(makeTurntable(LB.turntable || 'DJ'), 1.05);
+  OBJ.speaker = wrap(makeSpeaker(), 1.0);
+  OBJ.shield = wrap(makeShield(LB.shield || 'SECURITY'), 1.0);
+  OBJ.mic = wrap(makeMic(), 1.1);
   Object.values(OBJ).forEach((o) => { o.visible = false; scene.add(o); });
   renderer.compile(scene, camera);
   ready = true;
@@ -536,6 +730,7 @@ function renderAt(t) {
     g.el.style.display = on ? 'block' : 'none';
     if (on) renderCaption(g, t);
   });
+  renderHook(t);
   if (!ready) return;
   Object.values(OBJ).forEach((o) => { o.visible = false; });
   if (active && active.obj && OBJ[active.obj]) {
@@ -543,7 +738,7 @@ function renderAt(t) {
     glwrap.style.transform = `scale(${active.push.toFixed(5)})`;
     const o = OBJ[active.obj];
     o.visible = true;
-    o.userData.anim(t - active.on);
+    o.userData.anim(t - active.on, (active.hits || []).map((h) => h - active.on));
     renderer.render(scene, camera);
   } else {
     glwrap.style.display = 'none';
