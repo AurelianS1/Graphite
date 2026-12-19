@@ -1,0 +1,6 @@
+# media and renders stay local: the take, the cut voice, frames, the finished video
+work/
+out/
+*.mp4
+*.wav
+comp/.hyperframes/
