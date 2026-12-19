@@ -28,7 +28,8 @@ rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
 OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
-           'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
+           'clock': [0.17], 'card': [0.15], 'eyes': [0.10],
+           'knight': [0.2], 'heart': [0.12], 'car': [0.3], 'bulb': [0.18, 0.62]}
 
 
 def T(d): return np.arange(int(d * SR)) / SR
@@ -110,7 +111,7 @@ for c in cards:
         place(fx, pop(380 + 60 * k + rng.uniform(-30, 30), 700 + 100 * k + rng.uniform(-40, 60)), c['on'] + dt, -12, rng.uniform(-0.2, 0.2))
     o, a = c.get('obj'), c['on']
     if o == 'calendar':
-        Np = 12
+        Np = len(((PLAN.get('labels') or {}).get('calendar') or {}).get('pages') or range(12))
         for k in range(Np - 1):
             place(fx, paper(), a + 0.22 + 1.5 * ((k + 1) / Np) ** 0.75, -15 + rng.uniform(-2, 1), rng.uniform(-0.3, 0.3))
     if o == 'phone':

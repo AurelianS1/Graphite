@@ -74,9 +74,19 @@ Built procedurally in three.js with a studio environment map, then made grey (`g
 in a square layer 1.32x the grid. Each has an entrance (pop or short drop/slide up, 0.35-0.5 s) and keeps drifting.
 `tag` / `free` (swinging price tag, words from `labels`), `calendar` (tear-off pages, faster and faster), `phone` (view
 counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 11 pm to 7 am, then it rings and shakes on
-`clockRing`), `card` (metal card spins in), `eyes` (black icon, two glowing eyes, one blink). New object: write a
+`clockRing`), `card` (metal card spins in), `eyes` (black icon, two glowing eyes, one blink). `knight` (a chess-knight horse),
+`heart` (puffy, beats), `car` (toy car rolls in), `bulb` (switches on). `labels.calendar = { head, pages }` sets the calendar's words. New object: write a
 `makeX()` that returns a Group with `userData.anim(age)`, add it in `build()` with a size, add its pop time to `OBJ_POP` in
 `scripts/mix.py`. Keep it greyscale, one object per card, inside the layer (nothing enters from outside it: it would be clipped).
+
+## Other languages and TikTok-safe text
+
+- Not English: `listen`/`words` with `--model large-v3 --lang ro` (any Whisper language code). The fonts cover Latin Extended
+  (ă, â, î, ș, ț ...). Captions: standard spelling of what was said.
+- `plan.hook = { lines: ['…', '…'], on, off, x, y, size }`: a high-contrast hook on the talking shot (hidden under cards).
+- TikTok-safe layout: `capX: 0.417`, `layoutV: { cap: 0.576, capS: 0.044, t1: 0.19, t2: 0.234, tS: 0.043, sub: 0.286, subH: 0.05,
+  subS: 0.04, G: 0.74, cy: 0.57 }` (fractions; card subtitles go under the title, captions max 2 short lines, a group `y` overrides
+  its height). `build` reports `outside_safe_zone` for any text that still leaves the band. Example: `examples/calul/plan.js`.
 
 ## Rules
 

@@ -2,7 +2,7 @@
 """Word times for a Graphite video: faster-whisper -> work/<name>.json, work/<name>.txt, and work/wave_<name>.png (the waveform
 with every word start) to check them on. faster-whisper's word starts can run up to 0.3 s early around pauses: put each
 caption and card word on the onset you SEE on the sheet, not blindly on the number.
-Usage: python -X utf8 -I words.py <video dir> [--wav work/voice16k.wav] [--name words] [--model small.en]
+Usage: python -X utf8 -I words.py <video dir> [--wav work/voice16k.wav] [--name words] [--model small.en] [--lang ro]
   (graphite.mjs listen runs it on the whole take with --wav work/take16k.wav --name take_words)"""
 import json, os, sys
 import numpy as np, soundfile as sf
@@ -15,7 +15,8 @@ WAV = os.path.join(P, opt('wav', 'work/voice16k.wav'))
 NAME = opt('name', 'words')
 from faster_whisper import WhisperModel
 m = WhisperModel(model, device='cpu', compute_type='int8')
-segs, _ = m.transcribe(WAV, word_timestamps=True, language='en', vad_filter=False)
+LANG = opt('lang', 'en' if model.endswith('.en') else None)
+segs, _ = m.transcribe(WAV, word_timestamps=True, language=LANG, vad_filter=False, beam_size=5)
 words = [{'w': w.word.strip(), 't': round(w.start, 3), 'e': round(w.end, 3)} for s in segs for w in s.words]
 json.dump(words, open(os.path.join(P, f'work/{NAME}.json'), 'w', encoding='utf-8'), indent=0, ensure_ascii=False)
 open(os.path.join(P, f'work/{NAME}.txt'), 'w', encoding='utf-8').write(' '.join(f"{w['w']}@{w['t']:.2f}" for w in words) + '\n')
