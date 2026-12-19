@@ -226,6 +226,20 @@ function prep(D) {
   const v9 = `crop='min(iw,ih*9/16)':ih:'max(0,min(iw-min(iw,ih*9/16),iw*${fx}-min(iw,ih*9/16)/2))':0,scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p`;
   const h16 = 'scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,setsar=1,format=yuv420p';
   const enc = ['-an', '-c:v', 'libx264', '-crf', '14', '-g', '15', '-r', '30'];
+  // --cams 5.17:0.51,7.23:0.42 : a multi-camera take, where the face sits elsewhere after each camera cut (take seconds : face-x)
+  const cams = (opt('cams') || '').split(',').filter(Boolean).map((c) => c.split(':').map(Number)).sort((a, b) => a[0] - b[0]);
+  const fxAt = (t) => cams.reduce((f, [c, x]) => (t >= c - 1e-6 ? x : f), fx);
+  const crop9 = (x) => `crop='min(iw,ih*9/16)':ih:'max(0,min(iw-min(iw,ih*9/16),iw*${x}-min(iw,ih*9/16)/2))':0,scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p`;
+  if (cams.length) {
+    const P = [];
+    for (const [a, b] of R) {
+      const cuts = [a, ...cams.map(([c]) => Math.round(c * 30) / 30).filter((c) => c > a + 1e-6 && c < b - 1e-6), b];
+      for (let i = 0; i + 1 < cuts.length; i++) P.push([cuts[i], cuts[i + 1], fxAt((cuts[i] + cuts[i + 1]) / 2)]);
+    }
+    const g = P.map(([a, b, x], i) => `[0:v]fps=30,trim=start=${a}:end=${b},setpts=PTS-STARTPTS,${crop9(x)}[p${i}]`).join(';') +
+      `;${P.map((_, i) => `[p${i}]`).join('')}concat=n=${P.length}:v=1:a=0[vout]`;
+    ff(['-i', take, '-filter_complex', g, '-map', '[vout]', ...enc, join(D, 'comp', 'assets', 'talk_v.mp4')]);
+  } else
   ff(['-i', take, '-filter_complex', vj(v9), '-map', '[vout]', ...enc, join(D, 'comp', 'assets', 'talk_v.mp4')]);
   ff(['-i', take, '-filter_complex', vj(h16), '-map', '[vout]', ...enc, join(D, 'work', 'talk_h.mp4')]);
   console.log(`voice ${len.toFixed(2)} s from ${R.length} range(s); comp/assets/talk_v.mp4 (9:16, face at x=${fx}), work/talk_h.mp4 (16:9). Next: words.`);
@@ -235,7 +249,7 @@ function listen(D) {
   if (!take) { console.error('listen needs --take <video>'); process.exit(1); }
   mkdirSync(join(D, 'work'), { recursive: true });
   ff(['-i', take, '-vn', '-ac', '1', '-ar', '16000', join(D, 'work', 'take16k.wav')]);
-  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : [])]);
+  py(join(HERE, 'words.py'), [D, '--wav', join('work', 'take16k.wav'), '--name', 'take_words', ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]);
   // one frame of the take with a 0-1 ruler across it: read where the face's centre is -> prep --face-x
   const fr = join(D, 'work', 'take_frame.png');
   ff(['-ss', String(Math.max(0, duration(take) * 0.3).toFixed(2)), '-i', take, '-frames:v', '1', '-vf', 'scale=1280:-2', fr]);
@@ -330,7 +344,7 @@ async function selftest() {
   writeFileSync(join(D, 'comp', 'assets', 'plan.js'), SELFTEST_PLAN, 'utf8');
   process.argv.push('--take', take, '--keep', '0-2.5,3-7');      // two ranges: the join is tested too
   prep(D);
-  py(join(HERE, 'words.py'), [D]);
+  py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]);
   await build(D, 'both');
   for (const f of ['v', 'h']) hf(compDir(D, f), ['render', '-o', join(D, 'work', `picture_${f}.mp4`), '-q', 'draft']);
   await mix(D);
@@ -350,7 +364,7 @@ else if (cmd === 'selftest') await selftest();
 else if (cmd === 'new') { needDir(D, cmd); newVideo(D); }
 else if (cmd === 'listen') { needDir(D, cmd); listen(D); }
 else if (cmd === 'prep') { needDir(D, cmd); prep(D); }
-else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : [])]); }
+else if (cmd === 'words') { needDir(D, cmd); py(join(HERE, 'words.py'), [D, ...(opt('model') ? ['--model', opt('model')] : []), ...(opt('lang') ? ['--lang', opt('lang')] : [])]); }
 else if (cmd === 'build') { needDir(D, cmd); await build(D, rest[0]); }
 else if (cmd === 'snap') { needDir(D, cmd); hf(compDir(D, rest[0]), ['snapshot', '--at', rest[1], '--no-end', '-o', join(D, 'work', `snap_${rest[0]}`)]); }
 else if (cmd === 'render') { needDir(D, cmd); for (const f of fmts(rest[0])) hf(compDir(D, f), ['render', '-o', join(D, 'work', `picture_${f}.mp4`), '-q', 'delivery']); }

@@ -12,9 +12,15 @@ const W = +root.dataset.width, H = +root.dataset.height, DUR = +root.dataset.dur
 const VERT = H > W;
 // layout: measured on the reel (720x1280) as fractions, recomposed for 16:9
 const L = VERT
-  ? { G: 0.79 * W, cy: 0.50 * H, t1: 0.192 * H, t2: 0.237 * H, tS: 0.05 * H, sub: 0.79 * H, subS: 0.05 * H, subH: 0.085 * H, cap: 0.70 * H, capS: 0.056 * H }
+  ? (PLAN.safe
+    // TikTok clear area on 1080x1920: y 240-840 x 120-960, then y 840-1260 x 120-780 (the action rail widens)
+    ? { G: 0.6 * W, cy: 0.41 * H, t1: 0.163 * H, t2: 0.208 * H, tS: 0.046 * H, sub: 0.612 * H, subS: 0.046 * H, subH: 0.06 * H, cap: 0.572 * H, capS: 0.054 * H,
+        capX: 470, capW: 620, titleW: 820, subW: 400, hookX: 450, hookW: 640 }
+    : { G: 0.79 * W, cy: 0.50 * H, t1: 0.192 * H, t2: 0.237 * H, tS: 0.05 * H, sub: 0.79 * H, subS: 0.05 * H, subH: 0.085 * H, cap: 0.70 * H, capS: 0.056 * H })
   : { G: 0.6 * H, cy: 0.535 * H, t1: 0.07 * H, t2: 0.152 * H, tS: 0.072 * H, sub: 0.912 * H, subS: 0.066 * H, subH: 0.105 * H, cap: 0.80 * H, capS: 0.08 * H };
-const S = Math.round(L.G * 1.32);           // the 3D layer: a square over the grid
+const S = Math.round(L.G * 1.32);
+const MAXW = 0.9 * W;
+const capShift = L.capX ? L.capX - W / 2 : 0;          // captions and hook centred inside the lower clear band           // the 3D layer: a square over the grid
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const eOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
@@ -90,6 +96,19 @@ const CARDS = PLAN.cards.map((c, k) => {
   return { ...c, el, cin: el.querySelector('.cin'), streak: el.querySelector('.streak'), path: el.querySelector('.sw path'), words };
 });
 
+// the hook: whole on frame 0, black on white boxes, in the safe zone between the face and the captions
+let HOOK = null;
+if (PLAN.hook) {
+  const hk = PLAN.hook, el = document.createElement('div');
+  el.className = 'hook';
+  el.innerHTML = hk.lines.map((ln) => `<div class="hl"><span class="hb">${ln}</span></div>`).join('');
+  el.style.top = (hk.y * H).toFixed(1) + 'px';
+  if (L.hookX) { el.style.left = (L.hookX - W / 2) + 'px'; el.style.right = (W / 2 - L.hookX) + 'px'; }
+  el.style.fontSize = ((hk.size || 0.042) * H).toFixed(1) + 'px';
+  capsEl.appendChild(el);
+  HOOK = { ...hk, el, boxes: [...el.querySelectorAll('.hb')] };
+}
+
 const CAPS = PLAN.caps.map((g) => {
   const el = document.createElement('div');
   el.className = 'cap';
@@ -106,7 +125,8 @@ const CAPS = PLAN.caps.map((g) => {
     h += '</div>';
   });
   el.innerHTML = h;
-  el.style.top = (L.cap - L.capS * 0.5 * g.lines.length).toFixed(1) + 'px';
+  el.style.top = ((g.y ? g.y * H : L.cap) - L.capS * 0.5 * g.lines.length).toFixed(1) + 'px';
+  if (capShift) { el.style.left = capShift + 'px'; el.style.right = -capShift + 'px'; }
   el.style.fontSize = L.capS.toFixed(1) + 'px';
   capsEl.appendChild(el);
   const spans = el.querySelectorAll('.cw');
@@ -239,7 +259,8 @@ function makeTag(label, small) {
     rrect(g, 14, 14, cw - 28, ch - 28, 22); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#6a6a6a'; g.font = F(700, 52); g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(small, cw / 2, ch * 0.2);
-    g.fillStyle = '#151515'; g.font = F(800, label.length > 3 ? 190 : 230);
+    g.fillStyle = '#151515'; let fs = label.length > 3 ? 190 : 230; g.font = F(800, fs);
+    const lw = g.measureText(label).width; if (lw > cw * 0.84) { fs *= cw * 0.84 / lw; g.font = F(800, fs); }
     g.fillText(label, cw / 2, ch * 0.58);
   });
   d.position.set(0, -0.32, 0.06); body.add(d);
@@ -261,7 +282,8 @@ function makeCalendar() {
   const grp = new THREE.Group();
   const board = new THREE.Mesh(new RoundedBoxGeometry(2.6, 2.8, 0.16, 4, 0.07), M.graphite);
   board.position.set(0, -0.05, -0.14); grp.add(board);
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const CAL = PLAN.calendar || {};
+  const months = CAL.pages || ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const pages = [];
   const N = months.length;
   for (let k = 0; k < N; k++) {
@@ -269,7 +291,7 @@ function makeCalendar() {
       g.fillStyle = '#f3f3f3'; g.fillRect(0, 0, cw, ch);
       g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, cw, 92);
       g.fillStyle = '#d0d0d0'; g.font = F(700, 36); g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('MONTH ' + (k + 1), cw / 2, 50);
+      g.fillText((CAL.head || 'MONTH') + ' ' + (k + 1), cw / 2, 50);
       g.fillStyle = '#141414'; g.font = F(800, 150); g.fillText(months[k], cw / 2, 228);
       g.fillStyle = '#9a9a9a';
       for (let i = 0; i < 28; i++) { const x = 70 + (i % 7) * 62, y = 345 + Math.floor(i / 7) * 40; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
@@ -439,7 +461,7 @@ function makeClock(ringAge) {
 }
 
 // -- metal card ("your subscription")
-function makeCard() {
+function makeCard(num = '••••  ••••  4092', small = 'MONTHLY PLAN') {
   const grp = new THREE.Group();
   grp.add(new THREE.Mesh(new RoundedBoxGeometry(3.1, 1.95, 0.05, 4, 0.14), M.satin));
   const d = decal(3.04, 1.9, 900, (g, cw, ch) => {
@@ -452,8 +474,8 @@ function makeCard() {
     g.strokeStyle = '#d8d8d8'; g.lineWidth = 7; g.lineCap = 'round';
     [26, 46, 66].forEach((r) => { g.beginPath(); g.arc(270, 258, r, -0.7, 0.7); g.stroke(); });
     g.fillStyle = '#ededed'; g.font = F(700, 64); g.textBaseline = 'middle';
-    g.fillText('••••  ••••  4092', 80, 410);
-    g.fillStyle = '#a8a8a8'; g.font = F(700, 34); g.fillText('MONTHLY PLAN', 80, 500);
+    g.fillText(num, 80, 410);
+    g.fillStyle = '#a8a8a8'; g.font = F(700, 34); g.fillText(small, 80, 500);
     g.globalAlpha = 0.85; g.fillStyle = '#bdbdbd'; g.beginPath(); g.arc(cw - 175, ch - 90, 48, 0, 7); g.fill();
     g.fillStyle = '#6f6f6f'; g.beginPath(); g.arc(cw - 115, ch - 90, 48, 0, 7); g.fill(); g.globalAlpha = 1;
   });
@@ -465,6 +487,125 @@ function makeCard() {
     grp.rotation.z = lerp(-0.25, 0.08, e);
     grp.position.y = lerp(-0.8, 0.0, eBack(a / 0.5, 1.2));
     grp.scale.setScalar(lerp(0.8, 1, e));
+  };
+  return grp;
+}
+
+// -- bus ticket: a paper ticket with a torn stub and punch holes ("9 lei autobuzul")
+function makeTicket(big = 'BILET', top = 'AUTOBUZ', price = '9 LEI') {
+  const grp = new THREE.Group();
+  grp.add(new THREE.Mesh(new RoundedBoxGeometry(3.2, 1.6, 0.03, 3, 0.08), M.paper));
+  const d = decal(3.14, 1.54, 1000, (g, cw, ch) => {
+    g.fillStyle = '#f2f2f2'; rrect(g, 0, 0, cw, ch, 26); g.fill();
+    g.strokeStyle = '#3a3a3a'; g.lineWidth = 5; rrect(g, 20, 20, cw - 40, ch - 40, 18); g.stroke();
+    g.setLineDash([14, 12]); g.beginPath(); g.moveTo(cw * 0.72, 30); g.lineTo(cw * 0.72, ch - 30); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#6a6a6a'; g.font = F(700, 52); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(top, cw * 0.37, ch * 0.24);
+    g.fillStyle = '#141414'; g.font = F(800, 170); g.fillText(big, cw * 0.37, ch * 0.58);
+    g.fillStyle = '#9a9a9a'; for (let i = 0; i < 9; i++) g.fillRect(cw * 0.12 + i * 52, ch * 0.83, 30, 14);
+    g.save(); g.translate(cw * 0.86, ch * 0.5); g.rotate(-Math.PI / 2);
+    g.fillStyle = '#1a1a1a'; g.font = F(800, 92); g.fillText(price, 0, 0); g.restore();
+    g.fillStyle = '#bdbdbd'; [0.3, 0.7].forEach((y) => { g.beginPath(); g.arc(cw * 0.72, ch * y, 13, 0, 7); g.fill(); });
+  });
+  d.position.z = 0.017; grp.add(d);
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.45, 1.3);
+    grp.position.y = lerp(-0.9, 0.05, e) + 0.04 * Math.sin(a * 1.8);
+    grp.rotation.x = lerp(0.7, 0.18, eOut(a / 0.5));
+    grp.rotation.y = lerp(-0.6, -0.22, eOut(a / 0.5)) + 0.06 * Math.sin(a * 1.1);
+    grp.rotation.z = lerp(0.3, 0.07, eOut(a / 0.5));
+    grp.scale.setScalar(lerp(0.82, 1, e));
+  };
+  return grp;
+}
+
+// -- a sandwich, stacked layer by layer ("3 lei un sandwich: jumătate de pâine cu parizer, cu două felii de cașcaval")
+function makeSandwich() {
+  const grp = new THREE.Group(), stack = new THREE.Group();
+  const crumbTex = canvasTex(256, 256, (g, cw, ch) => {
+    g.fillStyle = '#b9b9b9'; g.fillRect(0, 0, cw, ch);
+    for (let i = 0; i < 900; i++) { const v = 150 + ((i * 97) % 90); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect((i * 53) % cw, (i * 131) % ch, 3, 3); }
+  });
+  const crust = new THREE.MeshPhysicalMaterial({ map: crumbTex.tex, color: 0x9a9a9a, roughness: 0.8, clearcoat: 0.2 });
+  const meat = new THREE.MeshPhysicalMaterial({ color: 0x5e5e5e, roughness: 0.3, clearcoat: 0.8 });
+  const cheese = new THREE.MeshPhysicalMaterial({ color: 0xf5f5f5, roughness: 0.3, clearcoat: 0.7 });
+  const L2 = [];
+  const add = (m, y) => { m.userData.y = y; stack.add(m); L2.push(m); };
+  add(new THREE.Mesh(new RoundedBoxGeometry(2.3, 0.3, 2.0, 4, 0.1), crust), 0);
+  const pz = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.28, 0.1, 64), meat); add(pz, 0.2);
+  [0.3, 0.37].forEach((y, i) => { const c = new THREE.Mesh(new RoundedBoxGeometry(2.0, 0.05, 2.0, 2, 0.02), cheese); c.rotation.y = i ? 0.5 : -0.3; add(c, y); });
+  const top = new THREE.Mesh(new RoundedBoxGeometry(2.3, 0.46, 2.0, 6, 0.22), crust); top.scale.y = 1; add(top, 0.62);
+  stack.position.y = -0.35; grp.add(stack);
+  grp.userData.anim = (a) => {
+    L2.forEach((m, k) => {
+      const q = eBack((a - 0.06 - 0.075 * k) / 0.3, 1.2);
+      m.visible = a > 0.06 + 0.075 * k - 0.001;
+      m.position.y = m.userData.y + (1 - q) * 1.1;
+    });
+    grp.rotation.x = 0.34; grp.rotation.y = -0.55 + 0.12 * Math.sin(a * 0.9);
+    grp.position.y = 0.04 * Math.sin(a * 1.7);
+    grp.scale.setScalar(lerp(0.9, 1, eOut(a / 0.4)));
+  };
+  return grp;
+}
+
+// -- a toilet paper roll that unrolls a sheet ("am mâncat hârtie igienică"); perfumed: little sparkles float up
+function makeRoll(perfumed) {
+  const grp = new THREE.Group(), body = new THREE.Group();
+  const R = 0.95, r0 = 0.36, len = 1.7;
+  const quilt = canvasTex(512, 256, (g, cw, ch) => {
+    g.fillStyle = '#f7f7f7'; g.fillRect(0, 0, cw, ch);
+    g.fillStyle = 'rgba(0,0,0,0.07)';
+    for (let y = 8; y < ch; y += 22) for (let x = (y / 22 % 2) * 11 + 6; x < cw; x += 22) { g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }
+  });
+  quilt.tex.wrapS = quilt.tex.wrapT = THREE.RepeatWrapping; quilt.tex.repeat.set(1, 3);
+  const pmat = new THREE.MeshPhysicalMaterial({ map: quilt.tex, roughness: 0.92, sheen: 0.6, sheenColor: new THREE.Color(0xffffff) });
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(R, R, len, 96, 1, true), pmat); body.add(outer);
+  const endTex = canvasTex(512, 512, (g, cw) => {
+    const c = cw / 2; g.fillStyle = '#efefef'; g.beginPath(); g.arc(c, c, c, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.13)'; g.lineWidth = 1.4;
+    for (let k = 0; k < 26; k++) { g.beginPath(); g.arc(c, c, c * (0.39 + 0.6 * k / 26), 0, 7); g.stroke(); }
+  });
+  const endMat = new THREE.MeshStandardMaterial({ map: endTex.tex, roughness: 0.9, side: THREE.DoubleSide });
+  [-1, 1].forEach((sd) => { const e = new THREE.Mesh(new THREE.RingGeometry(r0, R, 96, 1), endMat); e.rotation.x = -sd * Math.PI / 2; e.position.y = sd * len / 2; body.add(e); });
+  const card = new THREE.MeshStandardMaterial({ color: 0x8c8c8c, roughness: 0.85, side: THREE.DoubleSide });
+  body.add(new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, len + 0.02, 64, 1, true), card));
+  body.rotation.z = Math.PI / 2;                       // lying on its side, the sheet hangs off the front
+  grp.add(body);
+  const LMAX = 1.9;
+  const sheetTex = canvasTex(512, 640, (g, cw, ch) => {
+    g.fillStyle = '#f6f6f6'; g.fillRect(0, 0, cw, ch);
+    g.fillStyle = 'rgba(0,0,0,0.07)';
+    for (let y = 10; y < ch; y += 24) for (let x = (y / 24 % 2) * 12 + 6; x < cw; x += 24) { g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 3; g.setLineDash([10, 9]);
+    [0.33, 0.66].forEach((f) => { g.beginPath(); g.moveTo(0, ch * f); g.lineTo(cw, ch * f); g.stroke(); });
+  });
+  const sgeo = new THREE.PlaneGeometry(len * 0.98, 1, 1, 12); sgeo.translate(0, -0.5, 0);
+  const sheet = new THREE.Mesh(sgeo, new THREE.MeshPhysicalMaterial({ map: sheetTex.tex, roughness: 0.92, side: THREE.DoubleSide }));
+  sheet.position.set(0, 0, R + 0.004); grp.add(sheet);
+  const spark = [];
+  if (perfumed) for (let i = 0; i < 7; i++) {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), M.chrome);
+    m.userData = { x: -1.1 + (i * 0.37) % 2.2, ph: i * 0.29, sp: 0.55 + (i % 3) * 0.12 };
+    grp.add(m); spark.push(m);
+  }
+  grp.userData.anim = (a) => {
+    const e = eBack(a / 0.42, 1.5);
+    grp.scale.setScalar(Math.max(0.001, lerp(0.55, 1, e)));
+    grp.position.y = 0.25 + 0.05 * Math.sin(a * 1.6);
+    grp.rotation.x = 0.28; grp.rotation.y = -0.42 + 0.1 * Math.sin(a * 0.8);
+    const Ls = 0.25 + (LMAX - 0.25) * eOut((a - 0.15) / 1.3);
+    sheet.scale.y = Ls;
+    sheetTex.tex.repeat.set(1, Ls / LMAX); sheetTex.tex.offset.set(0, 1 - Ls / LMAX);
+    const pos = sgeo.attributes.position;                // a soft wave in the hanging sheet
+    for (let i = 0; i < pos.count; i++) { const v = -pos.getY(i); pos.setZ(i, 0.06 * Math.sin(v * 5 + a * 2.2) * v); }
+    pos.needsUpdate = true;
+    body.rotation.x = -Ls / R;                           // the roll turns as it gives the sheet
+    spark.forEach((m) => {
+      const u = ((a * m.userData.sp + m.userData.ph) % 1.2) / 1.2, on = a > 0.4;
+      m.visible = on; m.position.set(m.userData.x + 0.12 * Math.sin(u * 6 + m.userData.ph * 9), 0.9 + u * 1.5, 0.6);
+      m.scale.setScalar(Math.max(0.001, Math.sin(u * Math.PI) * 1.1)); m.rotation.set(a * 1.5, a * 2 + m.userData.ph, 0);
+    });
   };
   return grp;
 }
@@ -504,19 +645,49 @@ function makeEyes() {
   return grp;
 }
 
+function fitText() {
+  const lineW = (el) => { const sp = el.children; if (!sp.length) return 0; const a = sp[0], b = sp[sp.length - 1]; return b.offsetLeft + b.offsetWidth - a.offsetLeft; };
+  document.querySelectorAll('.tl, .sub').forEach((el) => {
+    const lim = el.classList.contains('sub') ? (L.subW || MAXW) : (L.titleW || MAXW);
+    const w = lineW(el); if (w > lim) el.style.fontSize = (parseFloat(el.style.fontSize) * lim / w).toFixed(1) + 'px';
+  });
+  CAPS.forEach((g) => {
+    const shown = g.el.style.display; g.el.style.display = 'block';
+    g.el.querySelectorAll('.cl').forEach((cl) => {
+      const dx = Math.abs(parseFloat(cl.style.left) || 0) * L.capS, w = lineW(cl), lim = (L.capW || MAXW) - 2 * dx;
+      if (w > lim) [...cl.children].forEach((sp) => { sp.style.fontSize = (parseFloat(sp.style.fontSize) * lim / w).toFixed(1) + 'px'; });
+    });
+    g.el.style.display = shown;
+  });
+  if (HOOK) {
+    HOOK.el.style.display = 'block';
+    const w = Math.max(...HOOK.boxes.map((b) => b.offsetWidth));
+    const lim = L.hookW || MAXW;
+    if (w > lim) HOOK.el.style.fontSize = (parseFloat(HOOK.el.style.fontSize) * lim / w).toFixed(1) + 'px';
+  }
+}
+
 /* ------------------------------------------------------------------ build, then register the timeline */
 const OBJ = {};
 let ready = false;
 async function build() {
   await Promise.all([document.fonts.load(F(800, 50)), document.fonts.load(F(700, 50)), document.fonts.load('50px Kaushan'), document.fonts.load('50px Brush')]);
+  fitText();
   const wrap = (inner, k) => { const o = new THREE.Group(); o.add(inner); o.scale.setScalar(k); o.userData.anim = inner.userData.anim; o.userData.inner = inner; return o; };
   const LB = PLAN.labels || {};
   OBJ.tag = wrap(makeTag(...(LB.tag || ['$$$', 'PRICE'])), 1.3);
+  Object.keys(LB).filter((k) => k !== 'tag' && k !== 'free' && k.startsWith('tag')).forEach((k) => { OBJ[k] = wrap(makeTag(...LB[k]), 1.3); });
+  const CT = PLAN.cardText || {};
+  Object.keys(CT).forEach((k) => { OBJ[k] = wrap(makeCard(...CT[k]), 1.15); });
+  if (PLAN.ticket) OBJ.ticket = wrap(makeTicket(...PLAN.ticket), 1.2);
+  OBJ.sandwich = wrap(makeSandwich(), 1.4);
+  OBJ.roll = wrap(makeRoll(false), 1.12);
+  OBJ.roll2 = wrap(makeRoll(true), 1.12);
   OBJ.calendar = wrap(makeCalendar(), 1.02);
   OBJ.phone = wrap(makePhone(), 1.42);
   OBJ.tiles = wrap(makeTiles(), 1.18);
   OBJ.clock = wrap(makeClock(PLAN.clockRing), 1.14);
-  OBJ.card = wrap(makeCard(), 1.15);
+  if (!OBJ.card) OBJ.card = wrap(makeCard(), 1.15);
   OBJ.eyes = wrap(makeEyes(), 1.1);
   OBJ.free = wrap(makeTag(...(LB.free || ['FREE', 'NEW SKILL'])), 1.3);
   Object.values(OBJ).forEach((o) => { o.visible = false; scene.add(o); });
@@ -536,6 +707,11 @@ function renderAt(t) {
     g.el.style.display = on ? 'block' : 'none';
     if (on) renderCaption(g, t);
   });
+  if (HOOK) {
+    const on = !active && t >= HOOK.on && t < HOOK.off;
+    HOOK.el.style.display = on ? 'block' : 'none';
+    if (on) { const a = t - HOOK.on; HOOK.el.style.transform = `scale(${(0.94 + 0.06 * eBack(clamp(a / 0.16 + 0.35), 1.6)).toFixed(4)})`; }
+  }
   if (!ready) return;
   Object.values(OBJ).forEach((o) => { o.visible = false; });
   if (active && active.obj && OBJ[active.obj]) {

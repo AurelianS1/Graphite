@@ -17,7 +17,7 @@ html, body { overflow: hidden; background: #000; }
 #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
 .talk { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
 .cap { position: absolute; left: 0; right: 0; z-index: 30; display: none; text-align: center; }
-.cl { position: relative; white-space: nowrap; line-height: 1.02; }
+.cl { position: relative; white-space: nowrap; line-height: 1.02; width: fit-content; margin: 0 auto; }
 .cw { display: inline-block; white-space: nowrap; margin: 0 0.12em; will-change: transform, opacity, filter; }
 .s { font-family: 'PJS'; font-weight: 800; color: #fff; letter-spacing: -0.035em;
      text-shadow: 0 2px 4px rgba(0,0,0,0.35), 0 6px 26px rgba(0,0,0,0.45); }
@@ -39,6 +39,11 @@ html, body { overflow: hidden; background: #000; }
 .sub { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1; }
 .sub .tw { font-weight: 700; }
 .sub .hw { display: inline-block; font-family: 'Brush'; color: #5c5c5c; margin: 0 0.12em; letter-spacing: 0; }
+.hook { position: absolute; left: 0; right: 0; z-index: 31; display: none; text-align: center; transform-origin: 50% 0; }
+.hl { line-height: 1; margin-bottom: 0.1em; }
+.hb { display: inline-block; font-family: 'PJS'; font-weight: 800; color: #111; background: #fff; letter-spacing: -0.03em;
+      padding: 0.12em 0.32em 0.16em; border-radius: 0.18em; box-shadow: 0 6px 24px rgba(0,0,0,0.35); white-space: nowrap; }
+.hb em { font-style: normal; color: #e3201b; }
 #glwrap { position: absolute; z-index: 20; display: none; pointer-events: none; }
 #gl { display: block; }
 </style>

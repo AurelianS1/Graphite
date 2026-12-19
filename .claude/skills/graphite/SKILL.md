@@ -88,6 +88,13 @@ counter to 4.8 M), `tiles` (three app tiles pop in a row), `clock` (hands race 1
   (tear-offs, counter ticks, clock ticks and bell). No booms, no whooshes, no risers. Music (if any) ~20 dB under the voice.
 - **Never regrade the user's camera.** A bright room stays bright: the captions carry a soft shadow and sit on the shirt.
 - Learn the edit, never the content: no one else's footage, voice, music, logos or words in the video.
+- 2026-12-19 (Romanian TikTok take): not English? `listen`/`words` with `--model large-v3 --lang ro` (small.en is English only).
+  The fonts are the full Google Fonts files (ă ș ț included); check any other language's letters before rendering.
+  A multi-camera take: `prep --cams <take s>:<face-x>,...` crops each camera on its own face; cover a wide shot with a card.
+  For TikTok set `safe: true` in the plan: every text stays in y 240-840 x 120-960 / y 840-1260 x 120-780 (the check's
+  TikTok zone). `hook: { on, off, y, lines }` puts a black-on-white hook on frame 0, between the face and the captions.
+  New objects: `sandwich`, `roll`/`roll2` (toilet paper; roll2 sparkles), `ticket` (`plan.ticket`), any `tagX` from
+  `labels`, any `cardX` from `cardText`, calendar words from `plan.calendar`. Every word on an object in the video's language.
 - Cross-platform: only `graphite.mjs` commands, Node and Python. No bash-only commands (`open`, `cd … &&`, `VAR=x cmd`, `rm -rf`)
   in instructions to the user.
 

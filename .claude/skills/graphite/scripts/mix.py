@@ -27,7 +27,8 @@ BED_UNDER = float(PLAN.get('bedUnder', 20.0))
 rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
 fx = np.zeros((N, 2))
-OBJ_POP = {'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
+OBJ_POP = {'sandwich': [0.06, 0.14, 0.21, 0.28, 0.36], 'roll': [0.2], 'ticket': [0.2],
+           'tag': [0.26], 'free': [0.24], 'calendar': [0.18], 'phone': [0.18], 'tiles': [0.04, 0.13, 0.22],
            'clock': [0.17], 'card': [0.15], 'eyes': [0.10]}
 
 
@@ -106,7 +107,8 @@ in_card = lambda t: any(c['on'] <= t < c['off'] for c in cards)
 for c in cards:
     burst(c['title'][0][1] + 0.17, 4, 0.07, -13)      # on the first title word, as it darkens (reel: clicks ~0.2 s after the cut)
     if c.get('sub'): burst(c['sub'][0][1], 3, 0.08, -17)
-    for k, dt in enumerate(OBJ_POP.get(c.get('obj'), [])):
+    kind = next((k for k in sorted(OBJ_POP, key=len, reverse=True) if str(c.get('obj', '')).startswith(k)), None)   # tag2, card2 ... sound like tag, card
+    for k, dt in enumerate(OBJ_POP.get(kind, [])):
         place(fx, pop(380 + 60 * k + rng.uniform(-30, 30), 700 + 100 * k + rng.uniform(-40, 60)), c['on'] + dt, -12, rng.uniform(-0.2, 0.2))
     o, a = c.get('obj'), c['on']
     if o == 'calendar':
@@ -119,9 +121,9 @@ for c in cards:
             place(fx, tick(), tt, -24, 0.2); tt += 0.035 + 0.12 * ((tt - a - 0.12) / 1.41) ** 2
     if o == 'clock':
         ring = a + float(PLAN.get('clockRing', 1.2)); tt = a + 0.25
-        while tt < ring - 0.05:
+        while tt < min(ring, c['off']) - 0.05:
             place(fx, tick(), tt, -19); tt += max(0.045, 0.16 * max(0.0, 1 - (tt - a - 0.25) / max(0.3, ring - a - 0.35)) ** 1.5)
-        place(fx, bell(1.1), ring, -9)
+        if ring < c['off']: place(fx, bell(1.1), ring, -9)     # a clock that never rings on its card stays quiet
 face_on = sorted({g['on'] for g in caps if not in_card(g['on']) and (g['on'] < 0.05 or in_card(g['on'] - 0.05))})
 for t in face_on: burst(t + 0.15, 3, 0.075, -17)
 for g in caps:
